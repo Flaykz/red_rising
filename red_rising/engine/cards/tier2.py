@@ -39,7 +39,14 @@ def _grab(
     prompt: str,
     pay_helium: int = 0,
     banish_self: bool = False,
+    end_turn: bool = True,
 ) -> Script:
+    """The "you may gain a card from here" family.
+
+    `end_turn` is the printed "If you do, end your turn" clause — the rulebook's
+    cue that you may not go on to complete the Lead. Cards whose consequence is
+    something else (Banker banishes itself) leave the Lead completion intact.
+    """
     elig = cards_at(d, d.location, exclude=(d.card_id,), colors=colors)
     if ids is not None:
         elig = [c for c in elig if c in ids]
@@ -53,7 +60,8 @@ def _grab(
     d.ctx.gain_card_from_location(d.seat, chosen)
     if banish_self:
         d.ctx.banish_card(d.card_id)
-    d.end_turn()
+    if end_turn:
+        d.end_turn()
 
 
 @deploy("aegis-craftsman")
@@ -112,7 +120,11 @@ def banker(d: Deploy) -> Script:
     """You may pay 3 Helium to gain any card from this location. If you do, banish
     Banker."""
     yield from _grab(
-        d, prompt="Pay 3 Helium to gain a card from here?", pay_helium=3, banish_self=True
+        d,
+        prompt="Pay 3 Helium to gain a card from here?",
+        pay_helium=3,
+        banish_self=True,
+        end_turn=False,  # printed text says only "banish Banker" — the Lead still completes
     )
 
 

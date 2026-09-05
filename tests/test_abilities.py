@@ -202,6 +202,50 @@ def test_cassius_self_banishes_when_under_not_gold():
     assert "cassius" in h.state.banished
 
 
+def test_banker_pays_and_banishes_itself_without_ending_the_turn():
+    """"...gain any card from this location. If you do, banish Banker." — the
+    printed text has no "end your turn", so the Lead's final step survives."""
+    h = Harness()
+    gold = some(Color.GOLD)
+    h.place(Location.MARS, gold, "banker")
+    h.state.player("p0").helium = 5
+    ended = h.run("banker", Location.MARS, gold)
+    assert gold in h.state.player("p0").hand
+    assert "banker" in h.state.banished
+    assert h.state.player("p0").helium == 2
+    assert not ended, "Banker must not end the turn — you still complete your Lead"
+
+
+def test_banker_declined_keeps_helium_and_card():
+    h = Harness()
+    gold = some(Color.GOLD)
+    h.place(Location.MARS, gold, "banker")
+    h.state.player("p0").helium = 5
+    ended = h.run("banker", Location.MARS, lambda r: None)  # decline the optional grab
+    assert h.state.player("p0").helium == 5
+    assert "banker" not in h.state.banished
+    assert not ended
+
+
+def test_banker_cannot_pay_without_three_helium():
+    h = Harness()
+    gold = some(Color.GOLD)
+    h.place(Location.MARS, gold, "banker")
+    h.state.player("p0").helium = 2
+    ended = h.run("banker", Location.MARS, lambda r: r.options[0])
+    assert h.state.player("p0").helium == 2
+    assert gold not in h.state.player("p0").hand
+    assert not ended
+
+
+def test_grab_family_still_ends_the_turn():
+    """The cards whose text *does* say "end your turn" are unaffected by the fix."""
+    h = Harness()
+    gold = some(Color.GOLD)
+    h.place(Location.MARS, gold, "aegis-craftsman")
+    assert h.run("aegis-craftsman", Location.MARS, gold) is True
+
+
 def test_assassin_gold_under_places_influence():
     h = Harness()
     gold = some(Color.GOLD)
