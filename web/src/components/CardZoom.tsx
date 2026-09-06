@@ -22,6 +22,9 @@ interface ZoomApi {
   peek: (cardId: string, from: DOMRect) => void;
   endPeek: () => void;
   inspect: (cardId: string, list?: string[]) => void;
+  /** True while the inspector is open. It owns Escape and the arrow keys then,
+      so any surface underneath must stand down or one keystroke does two jobs. */
+  inspecting: boolean;
 }
 const Ctx = createContext<ZoomApi | null>(null);
 
@@ -58,7 +61,10 @@ export function CardZoomProvider({ children }: { children: ReactNode }) {
     [endPeek],
   );
 
-  const api = useMemo(() => ({ peek, endPeek, inspect }), [peek, endPeek, inspect]);
+  const api = useMemo(
+    () => ({ peek, endPeek, inspect, inspecting: modal !== null }),
+    [peek, endPeek, inspect, modal],
+  );
 
   return (
     <Ctx.Provider value={api}>

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from red_rising.carddefs import load_cards
 from red_rising.engine.scoring.base import score_game
-from red_rising.engine.scoring.wildcards import best_bonus_total
+from red_rising.engine.scoring.wildcards import best_bonus_total, solve
 from red_rising.engine.state import GameState, LocationStack, PlayerState
 from red_rising.enums import Color, House, Location
 
@@ -164,6 +164,64 @@ def test_orange_takes_a_chosen_name():
 def test_optimiser_picks_the_best_wildcard():
     # Confirms the optimiser doesn't leave a useful wildcard unused.
     assert bonus(["janitor", "trigg"]) > bonus(["janitor"])
+
+
+# --------------------------------------------------------------------------- #
+# The optimiser's working — what the end-game screen reads
+# --------------------------------------------------------------------------- #
+
+
+def test_solution_attributes_every_point_to_a_card():
+    st, p0 = _state(["janitor", "trigg"])
+    sol = solve(st, p0)
+    assert sum(sol.per_card.values()) == sol.total
+    assert sol.per_card["janitor"] == 5  # the points land on the card that scores them
+    assert sol.exact
+
+
+def test_solution_reports_the_identity_it_chose_and_what_it_rejected():
+    st, p0 = _state(["janitor", "trigg"])
+    (choice,) = solve(st, p0).choices
+    assert choice.card_id == "trigg" and choice.kind == "gray"
+    assert choice.chosen in {Color.GREEN.value, Color.YELLOW.value, Color.BLUE.value}
+    by_value = {o.value: o.total for o in choice.options}
+    assert by_value[None] == 0  # counting as nothing scores nothing
+    assert by_value[choice.chosen] == 5
+    assert by_value[Color.RED.value] == 0  # a rejected identity, priced
+
+
+def test_an_orange_wildcard_can_be_worth_more_than_it_scores_itself():
+    # Cyther renamed "octavia" scores nothing on its own line; it unlocks Aja's 15.
+    st, p0 = _state(["aja", "cyther"])
+    sol = solve(st, p0)
+    assert sol.orange_name == {"cyther": "octavia"}
+    assert sol.per_card["cyther"] == 0 and sol.per_card["aja"] == 15
+    (choice,) = sol.choices
+    priced = {o.value: o.total for o in choice.options}
+    assert max(priced.values()) - priced[None] == 15  # the rename is worth 15, not 0
+
+
+def test_a_wildcard_that_changes_nothing_is_reported_as_unused():
+    # Nothing in this hand asks about a color, so no Gray identity beats "itself";
+    # ties resolve to the honest answer rather than an arbitrary color.
+    st, p0 = _state(["trigg"])
+    (choice,) = solve(st, p0).choices
+    assert choice.chosen is None
+
+
+def test_score_detail_explains_each_row_of_the_tally():
+    st, p0 = _state(
+        ["janitor", "trigg"], hand2=["aja"], helium=3, fleet=4, influence=5, sovereign=True
+    )
+    detail = score_game(st)["p0"].detail
+    assert detail is not None
+    assert [line.card_id for line in detail.cards] == ["janitor", "trigg"]
+    assert detail.cards[0].core_value == CARDS["janitor"].core_value
+    assert detail.cards[1].wild == "gray"
+    assert detail.cards[1].counted_as == detail.wildcards[0].chosen
+    assert (detail.helium_count, detail.fleet_position, detail.influence_count) == (3, 4, 5)
+    assert detail.influence_rate == 4  # p1 has none, so p0 leads the Institute
+    assert detail.excess_cards == 0
 
 
 # --------------------------------------------------------------------------- #

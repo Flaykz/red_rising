@@ -8,11 +8,18 @@ The search is bounded: Orange candidates are only the character names some claus
 the hand actually checks (a handful); Gray candidates are the 14 colors. When the
 product would be large (many wildcards), we fall back to a greedy hill-climb. For a
 normal ≤7-card hand the exact search is tiny.
+
+The search keeps its working: `solve` returns the winning assignment, what each card
+scored under it, and — for every wildcard — what each *rejected* identity would have
+been worth. Without that the end-game screen can only show a total, and a player has
+no way to check the optimiser's reasoning against their own.
 """
 
 from __future__ import annotations
 
 import itertools
+
+from pydantic import BaseModel
 
 from red_rising.carddefs import RefKind, load_cards
 from red_rising.enums import Color
@@ -23,6 +30,37 @@ from .scorers import SCORERS
 
 #: Cap on the exact-search product size before falling back to greedy.
 _EXACT_CAP = 200_000
+
+
+class WildcardOption(BaseModel):
+    """One identity a wildcard could have taken, and the bonus total it would yield.
+
+    `value` is a `Color` value for a Gray card, a card id for an Orange one, or
+    None for "counted as nothing but itself". Every other wildcard stays at its
+    chosen identity, so `total` reads as "what this one swap costs".
+    """
+
+    value: str | None
+    total: int
+
+
+class WildcardChoice(BaseModel):
+    card_id: str
+    kind: str  # "gray" | "orange"
+    chosen: str | None
+    options: tuple[WildcardOption, ...]
+
+
+class BonusSolution(BaseModel):
+    total: int
+    #: card id -> the points that card contributed under the winning assignment.
+    per_card: dict[str, int]
+    gray_color: dict[str, Color]
+    orange_name: dict[str, str]
+    choices: tuple[WildcardChoice, ...]
+    #: False when the assignment came from the greedy fallback, so it is only a
+    #: local optimum and the UI should say so rather than claim "best possible".
+    exact: bool = True
 
 
 def _base_fields(state: GameState, player: PlayerState) -> dict:
@@ -84,15 +122,17 @@ def _referenced_names(hand: tuple[str, ...]) -> list[str]:
     return sorted(names)
 
 
-def _bonus_total(
+def _per_card(
     hand: tuple[str, ...],
     gray_color: dict[str, Color],
     orange_name: dict[str, str],
     base: dict,
     *,
     artisan_chef: bool,
-) -> int:
-    total = 0
+) -> dict[str, int]:
+    """What each card in `hand` scores under one assignment. Cards with no printed
+    bonus are omitted; the caller treats a missing card as zero."""
+    out: dict[str, int] = {}
     for cid in hand:
         scorer = SCORERS.get(cid)
         if scorer is None:
@@ -104,15 +144,32 @@ def _bonus_total(
         # House Ceres / Artisan Chef end-game: ignore points lost from Gold cards.
         if artisan_chef and base["cards"][cid].is_gold and pts < 0:
             pts = 0
-        total += pts
-    return total
+        out[cid] = pts
+    return out
+
+
+def _bonus_total(
+    hand: tuple[str, ...],
+    gray_color: dict[str, Color],
+    orange_name: dict[str, str],
+    base: dict,
+    *,
+    artisan_chef: bool,
+) -> int:
+    return sum(_per_card(hand, gray_color, orange_name, base, artisan_chef=artisan_chef).values())
 
 
 def best_bonus_total(state: GameState, player: PlayerState) -> int:
+    return solve(state, player).total
+
+
+def solve(state: GameState, player: PlayerState) -> BonusSolution:
+    """Find the best wildcard assignment and keep the reasoning behind it."""
     cards = load_cards()
     hand = tuple(player.hand)
     if not hand:
-        return 0
+        return BonusSolution(total=0, per_card={}, gray_color={}, orange_name={}, choices=())
+
     base = _base_fields(state, player)
     artisan_chef = "artisan-chef" in hand
 
@@ -126,19 +183,40 @@ def best_bonus_total(state: GameState, player: PlayerState) -> int:
         return _bonus_total(hand, gmap, omap, base, artisan_chef=artisan_chef)
 
     product_size = len(gray_options) ** len(grays) * len(orange_options) ** len(oranges)
-    if product_size <= _EXACT_CAP:
-        best = evaluate({}, {})
-        for gcombo in itertools.product(gray_options, repeat=len(grays)):
-            gmap = {g: c for g, c in zip(grays, gcombo, strict=True) if c is not None}
-            for ocombo in itertools.product(orange_options, repeat=len(oranges)):
-                omap = {o: n for o, n in zip(oranges, ocombo, strict=True) if n is not None}
-                best = max(best, evaluate(gmap, omap))
-        return best
+    exact = product_size <= _EXACT_CAP
+    if exact:
+        gmap, omap, best = _exhaustive(grays, oranges, gray_options, orange_options, evaluate)
+    else:
+        gmap, omap, best = _greedy(grays, oranges, gray_options, orange_options, evaluate)
 
-    return _greedy(grays, oranges, gray_options, orange_options, evaluate)
+    return BonusSolution(
+        total=best,
+        per_card=_per_card(hand, gmap, omap, base, artisan_chef=artisan_chef),
+        gray_color=gmap,
+        orange_name=omap,
+        choices=_choices(grays, oranges, gray_options, orange_options, gmap, omap, evaluate),
+        exact=exact,
+    )
 
 
-def _greedy(grays, oranges, gray_options, orange_options, evaluate) -> int:
+def _exhaustive(grays, oranges, gray_options, orange_options, evaluate):
+    """Every assignment. Ties keep the first seen, and `None` leads every option
+    list, so a tie resolves to the assignment that uses the fewest wildcards —
+    the honest report is "this one didn't need to be anything"."""
+    best_g: dict[str, Color] = {}
+    best_o: dict[str, str] = {}
+    best = evaluate(best_g, best_o)
+    for gcombo in itertools.product(gray_options, repeat=len(grays)):
+        gmap = {g: c for g, c in zip(grays, gcombo, strict=True) if c is not None}
+        for ocombo in itertools.product(orange_options, repeat=len(oranges)):
+            omap = {o: n for o, n in zip(oranges, ocombo, strict=True) if n is not None}
+            val = evaluate(gmap, omap)
+            if val > best:
+                best, best_g, best_o = val, gmap, omap
+    return best_g, best_o, best
+
+
+def _greedy(grays, oranges, gray_options, orange_options, evaluate):
     """Hill-climb: repeatedly set each wildcard to its best value until stable."""
     gmap: dict[str, Color] = {}
     omap: dict[str, str] = {}
@@ -148,22 +226,67 @@ def _greedy(grays, oranges, gray_options, orange_options, evaluate) -> int:
         improved = False
         for g in grays:
             for opt in gray_options:
-                trial = dict(gmap)
-                if opt is None:
-                    trial.pop(g, None)
-                else:
-                    trial[g] = opt
+                trial = _with(gmap, g, opt)
                 val = evaluate(trial, omap)
                 if val > best:
                     best, gmap, improved = val, trial, True
         for o in oranges:
             for opt in orange_options:
-                trial = dict(omap)
-                if opt is None:
-                    trial.pop(o, None)
-                else:
-                    trial[o] = opt
+                trial = _with(omap, o, opt)
                 val = evaluate(gmap, trial)
                 if val > best:
                     best, omap, improved = val, trial, True
-    return best
+    return gmap, omap, best
+
+
+def _with(mapping: dict, key: str, value):
+    """`mapping` with `key` set to `value`, or removed when `value` is None."""
+    trial = dict(mapping)
+    if value is None:
+        trial.pop(key, None)
+    else:
+        trial[key] = value
+    return trial
+
+
+def _choices(
+    grays, oranges, gray_options, orange_options, gmap, omap, evaluate
+) -> tuple[WildcardChoice, ...]:
+    """For each wildcard, what every identity would have been worth.
+
+    One wildcard varies while the rest stay at their chosen identities, so each
+    row answers "what would this card alone counting as X have cost me?" — the
+    question a player actually asks, and cheap: a few dozen extra evaluations.
+    """
+    out: list[WildcardChoice] = []
+    for card_id in grays:
+        options = tuple(
+            WildcardOption(
+                value=None if opt is None else opt.value,
+                total=evaluate(_with(gmap, card_id, opt), omap),
+            )
+            for opt in gray_options
+        )
+        chosen = gmap.get(card_id)
+        out.append(
+            WildcardChoice(
+                card_id=card_id,
+                kind="gray",
+                chosen=None if chosen is None else chosen.value,
+                options=options,
+            )
+        )
+    for card_id in oranges:
+        options = tuple(
+            WildcardOption(value=opt, total=evaluate(gmap, _with(omap, card_id, opt)))
+            for opt in orange_options
+        )
+        out.append(
+            WildcardChoice(
+                card_id=card_id,
+                kind="orange",
+                chosen=omap.get(card_id),
+                options=options,
+            )
+        )
+    return tuple(out)

@@ -73,6 +73,8 @@ export interface OpponentView {
   name: string;
   house: string;
   hand_count: number;
+  /** Revealed only once the game is over and hands are scored in the open. */
+  final_hand: string[] | null;
   helium: number;
   fleet: number;
   influence_on_institute: number;
@@ -84,6 +86,39 @@ export interface WaitingOn {
   name: string;
   prompt: string;
 }
+/** One card of a final hand and what it was worth. */
+export interface CardScoreLine {
+  card_id: string;
+  core_value: number;
+  bonus: number;
+  /** The identity a wildcard took: a color for Gray, a character id for Orange. */
+  counted_as: string | null;
+  wild: "gray" | "orange" | null;
+}
+/** One identity a wildcard could have taken, and the bonus total it would yield. */
+export interface WildcardOption {
+  value: string | null;
+  total: number;
+}
+export interface WildcardChoice {
+  card_id: string;
+  kind: "gray" | "orange";
+  chosen: string | null;
+  options: WildcardOption[];
+}
+/** Where one seat's points came from, card by card and token by token. */
+export interface ScoreDetail {
+  cards: CardScoreLine[];
+  wildcards: WildcardChoice[];
+  endgame_ability_points: number;
+  exact_search: boolean;
+  fleet_position: number;
+  helium_count: number;
+  influence_count: number;
+  influence_rate: number;
+  excess_cards: number;
+  hand_size: number;
+}
 export interface ScoreBreakdown {
   seat: string;
   core_values: number;
@@ -93,6 +128,7 @@ export interface ScoreBreakdown {
   sovereignty: number;
   influence: number;
   excess_penalty: number;
+  detail: ScoreDetail | null;
 }
 export interface PlayerView {
   game_id: string;
@@ -111,6 +147,8 @@ export interface PlayerView {
   waiting_on: WaitingOn | null;
   finished: boolean;
   scores: Record<string, ScoreBreakdown> | null;
+  /** Sent by the server: the Sovereign token breaks ties, so the top total is not the whole rule. */
+  winners: string[];
   last_seq: number;
 }
 
@@ -130,6 +168,13 @@ export function scoreTotal(s: ScoreBreakdown): number {
 export const FLEET_TRACK_POINTS = [0, 1, 3, 6, 10, 15, 21, 28, 34, 39, 43];
 export const MAX_FLEET = 10;
 export const MAX_INFLUENCE = 10;
+// Mirrors the scoring constants in `red_rising/enums.py`. The end-game screen
+// explains each rule in words, and hard-coded numbers in that prose are exactly
+// the thing that goes stale.
+export const HAND_SIZE_LIMIT = 7;
+export const EXCESS_CARD_PENALTY = 10;
+export const HELIUM_POINTS = 3;
+export const SOVEREIGN_POINTS = 10;
 
 /**
  * What each Institute token is currently worth: 4 points apiece for the house

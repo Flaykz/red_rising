@@ -18,6 +18,12 @@ What is hidden from a viewer:
 
 What is public (per the rulebook): every face-up card on every location, the
 banished pile, all tokens and tracks.
+
+Once the game is FINISHED all of that opens up — hands are laid out and scored in
+the open, and face-down cards are turned over — so a finished view fills in
+`OpponentView.final_hand` and reveals face-down slots. It stays a separate field
+from `hand` so the live invariant is still the structural one: an `OpponentView`
+never has a `hand` at all.
 """
 
 from __future__ import annotations
@@ -25,7 +31,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from red_rising.engine.decisions import PendingDecision
-from red_rising.engine.scoring import ScoreBreakdown
+from red_rising.engine.scoring import ScoreBreakdown, winners
 from red_rising.engine.state import GameState
 from red_rising.enums import House, Location
 
@@ -58,7 +64,10 @@ class OpponentView(BaseModel):
     seat: str
     name: str
     house: House
-    hand_count: int  # never the ids
+    hand_count: int  # never the ids while the game is live
+    #: The revealed hand, filled in only once the game is over and hands are scored
+    #: in the open. Null for the whole game up to that point.
+    final_hand: list[str] | None = None
     helium: int
     fleet: int
     influence_on_institute: int
@@ -94,6 +103,10 @@ class PlayerView(BaseModel):
 
     finished: bool = False
     scores: dict[str, ScoreBreakdown] | None = None
+    #: Seats that won, once the game is over. Sent rather than re-derived from the
+    #: totals: the Sovereign token breaks a tie, so "highest score" is not the whole
+    #: rule and a client that guessed would announce the wrong winner.
+    winners: list[str] = []
 
     #: Log length at render time; a client can request events after this on resync.
     last_seq: int = 0
@@ -116,10 +129,13 @@ def redact_event(event, viewer: str) -> dict | None:
     return d
 
 
-def _slot(card_id: str, face_down: bool, viewer: str, placed_by: str | None) -> CardSlot:
+def _slot(
+    card_id: str, face_down: bool, viewer: str, placed_by: str | None, *, reveal: bool = False
+) -> CardSlot:
     # Face-down cards are hidden from everyone until revealed. (When Phase 3 adds
     # Firewall Expert, `placed_by` will let the placer keep seeing their own.)
-    if face_down and viewer != placed_by:
+    # `reveal` is the end of the game: the table is turned over and scored open.
+    if face_down and not reveal and viewer != placed_by:
         return CardSlot(card_id=None, face_down=True)
     return CardSlot(card_id=card_id, face_down=face_down)
 
@@ -151,6 +167,7 @@ def redact(
             name=o.name,
             house=o.house,
             hand_count=len(o.hand),
+            final_hand=list(o.hand) if state.finished else None,
             helium=o.helium,
             fleet=o.fleet,
             influence_on_institute=o.influence_on_institute,
@@ -162,7 +179,10 @@ def redact(
     locations = [
         LocationView(
             location=loc,
-            cards=[_slot(c.card_id, c.face_down, viewer, None) for c in state.location(loc).cards],
+            cards=[
+                _slot(c.card_id, c.face_down, viewer, None, reveal=state.finished)
+                for c in state.location(loc).cards
+            ],
         )
         for loc in Location
     ]
@@ -190,5 +210,6 @@ def redact(
         waiting_on=waiting,
         finished=state.finished,
         scores=scores,
+        winners=list(winners(scores, state)) if scores else [],
         last_seq=last_seq,
     )

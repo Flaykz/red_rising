@@ -8,7 +8,7 @@ import { CardView } from "./CardView";
 import { HEADER_H, LocationPile } from "./LocationPile";
 import { PlayerPanel } from "./PlayerPanel";
 import { DecisionBar } from "./DecisionBar";
-import { Scoreboard } from "./Scoreboard";
+import { Reckoning } from "./Reckoning";
 import { EventLog } from "./EventLog";
 import { ReplayBar } from "./ReplayBar";
 import { CardIndex } from "./CardIndex";
@@ -178,17 +178,29 @@ export function Game({ creds }: { creds: Creds }) {
 
       <div className="flex-1 flex min-h-0">
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Across the table */}
-          <div className="flex flex-wrap gap-2 px-3 sm:px-4 pt-3 shrink-0">
+          {/* Across the table. Once the game is over their hand comes with them:
+              scoring is done in the open, and the final board is the thing you
+              most want to look at while you argue about the result. */}
+          <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 pt-3 shrink-0">
             {view.opponents.map((o) => (
-              <PlayerPanel
-                key={o.seat}
-                p={o}
-                isSelf={false}
-                isCurrent={o.seat === view.current_player_seat}
-                handCount={o.hand_count}
-                compact={narrowPanels}
-              />
+              <div key={o.seat} className="flex items-center gap-2 flex-wrap">
+                <PlayerPanel
+                  p={o}
+                  isSelf={false}
+                  isCurrent={o.seat === view.current_player_seat}
+                  handCount={o.hand_count}
+                  compact={narrowPanels}
+                />
+                {o.final_hand && (
+                  <div className="flex gap-1">
+                    {o.final_hand.map((id) => (
+                      <Zoomable key={id} cardId={id} list={o.final_hand!}>
+                        <CardView cardId={id} width={narrowPanels ? 40 : 52} />
+                      </Zoomable>
+                    ))}
+                  </div>
+                )}
+              </div>
             ))}
           </div>
 
@@ -216,10 +228,10 @@ export function Game({ creds }: { creds: Creds }) {
             <Hand hand={hand} cardTokens={cardTokens} onPlay={answer} yourTurn={yourTurn} />
           </div>
 
-          {/* A finished game takes the screen for its own reveal, then folds down
-              to a one-line result so the final board stays inspectable. */}
+          {/* A finished game takes the screen for its own reckoning, then folds
+              down to a one-line result so the live table stays inspectable. */}
           {view.finished ? (
-            <Scoreboard view={view} />
+            <Reckoning view={view} />
           ) : (
             !replay && (
               <DecisionBar

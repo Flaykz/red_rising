@@ -10,17 +10,26 @@ from __future__ import annotations
 
 from . import scorers as _scorers  # noqa: F401  (populates the SCORERS registry)
 from .base import (
+    CardScoreLine,
     ScoreBreakdown,
+    ScoreDetail,
     card_bonus_points,
     score_game,
     score_influence,
     winners,
 )
+from .wildcards import BonusSolution, WildcardChoice, WildcardOption, solve
 
 __all__ = [
+    "BonusSolution",
+    "CardScoreLine",
     "ScoreBreakdown",
+    "ScoreDetail",
+    "WildcardChoice",
+    "WildcardOption",
     "card_bonus_points",
     "score_game",
     "score_influence",
+    "solve",
     "winners",
 ]

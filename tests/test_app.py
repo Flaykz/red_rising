@@ -10,7 +10,6 @@ import asyncio
 import random
 
 import pytest
-
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
@@ -18,6 +17,7 @@ from red_rising.app.store import GameStore
 from red_rising.app.views import PlayerView, redact
 from red_rising.engine.decisions import Answer
 from red_rising.engine.engine import Engine, PlayerSpec
+from red_rising.engine.scoring import score_game
 
 
 def _exposed_card_ids(view: PlayerView) -> set[str]:
@@ -25,6 +25,8 @@ def _exposed_card_ids(view: PlayerView) -> set[str]:
     ids = set(view.you.hand) | set(view.banished)
     for loc in view.locations:
         ids |= {slot.card_id for slot in loc.cards if slot.card_id is not None}
+    for opp in view.opponents:
+        ids |= set(opp.final_hand or ())
     return ids
 
 
@@ -51,6 +53,10 @@ def test_redaction_never_leaks_an_opponents_hand(seed: int, n: int):
     chooser = random.Random(seed)
 
     def check(e: Engine) -> None:
+        # A finished game is scored in the open: hands are laid out and everything
+        # is revealed on purpose. The invariant is about a game still being played.
+        if e.finished:
+            return
         for viewer in (p.seat for p in e.state.players):
             view = redact(e.state, viewer, pending=e.pending, last_seq=len(e.events))
             # Serialise, exactly as the socket would, then inspect.
@@ -83,6 +89,41 @@ def test_opponent_hand_is_a_count_only():
     view = redact(engine.state, "p0", pending=engine.pending, last_seq=0)
     assert view.opponents[0].hand_count == 5
     assert not hasattr(view.opponents[0], "hand")  # structurally impossible to leak
+    assert view.opponents[0].final_hand is None  # and nothing to reveal until the end
+
+
+def test_the_view_names_the_winner_rather_than_leaving_it_to_be_guessed():
+    """A tie is settled by the Sovereign token, so the top total is not the rule."""
+    engine = Engine.new_game([PlayerSpec(name="A"), PlayerSpec(name="B")], seed=3)
+    engine.state.finished = True
+    scores = score_game(engine.state)
+    # Force a dead heat, then hand one of them the Sovereign token.
+    for seat in scores:
+        scores[seat].helium = 0
+        scores[seat].core_values = 100
+        scores[seat].card_bonuses = 0
+        scores[seat].fleet = 0
+        scores[seat].sovereignty = 0
+        scores[seat].influence = 0
+        scores[seat].excess_penalty = 0
+    assert redact(engine.state, "p0", pending=None, last_seq=0, scores=scores).winners == [
+        "p0",
+        "p1",
+    ]
+    engine.state.sovereign_holder = "p1"
+    assert redact(engine.state, "p0", pending=None, last_seq=0, scores=scores).winners == ["p1"]
+
+
+def test_a_finished_game_reveals_every_hand_and_face_down_card():
+    """Scoring happens in the open, so the final view stops hiding things."""
+    from red_rising.engine.random_driver import play_random_game
+
+    engine = play_random_game(7)
+    view = redact(engine.state, "p0", pending=None, last_seq=0, scores=engine.scores)
+    for opp, state_opp in zip(view.opponents, engine.state.opponents("p0"), strict=True):
+        assert opp.final_hand == list(state_opp.hand)
+    for loc in view.locations:
+        assert all(slot.card_id is not None for slot in loc.cards)
 
 
 # --------------------------------------------------------------------------- #
