@@ -77,13 +77,9 @@ def tactus(d: Deploy) -> Script:
     opp = yield from choose_opponent(d, "Steal from which opponent?", optional=True)
     if opp is None:
         return
-    hand = d.ctx.hand_of(opp)
-    if not hand:
-        return
-    # The victim chooses which card they give up.
-    choice = yield d.ctx.choose_card(opp, "Give a card to your opponent", list(hand), kind="give")
-    given = choice.card_id if choice else hand[0]
-    if (yield from steal_card(d, opp, given)):
+    # No card_id: the victim chooses which card they give up — the primitive asks
+    # them, once the steal has survived their block window.
+    if (yield from steal_card(d, opp)):
         d.ctx.banish_card(d.card_id)
         d.end_turn()
 

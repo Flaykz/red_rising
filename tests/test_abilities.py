@@ -203,7 +203,7 @@ def test_cassius_self_banishes_when_under_not_gold():
 
 
 def test_banker_pays_and_banishes_itself_without_ending_the_turn():
-    """"...gain any card from this location. If you do, banish Banker." — the
+    """ "...gain any card from this location. If you do, banish Banker." — the
     printed text has no "end your turn", so the Lead's final step survives."""
     h = Harness()
     gold = some(Color.GOLD)
@@ -409,11 +409,30 @@ def test_judge_blocks_a_steal():
     h = Harness()
     loot = some(Color.RED, {"judge"})
     h.hand("p1", "judge", loot)
-    # p1 gives loot, then reveals Judge to block
-    h.run("tactus", Location.MARS, "p1", loot, "block")
+    # p1 reveals Judge to block; the steal never gets as far as taking a card.
+    h.run("tactus", Location.MARS, "p1", "block")
     assert loot in h.state.player("p1").hand  # kept
     assert "judge" in h.state.player("p1").hand  # revealed, not banished
     assert "tactus" not in h.state.banished  # steal failed => Tactus not banished
+
+
+@pytest.mark.parametrize("blocker", ["judge", "pax-au-telemanus", "howlers"])
+def test_a_blocked_steal_never_asks_the_victim_to_give_a_card(blocker: str):
+    """The block stops the *attempt*: a blocked steal must not first march the
+    victim through handing a card over."""
+    h = Harness()
+    loot = some(Color.RED, {blocker})
+    h.hand("p1", blocker, loot)
+    kinds: list[str] = []
+
+    def watch(req):
+        kinds.append(req.kind)
+        return next((o for o in req.options if o.tag == "block"), req.options[0])
+
+    h.run("tactus", Location.MARS, "p1", watch)
+    assert "give" not in kinds  # never asked to give one up
+    assert kinds[-1] == "block"  # the block window was the last word
+    assert h.state.player("p1").hand == [blocker, loot]  # nothing changed hands
 
 
 def test_aja_forces_opponent_banish_then_self_banishes():
@@ -481,3 +500,50 @@ def test_karnus_triggers_opponent_banish_only_on_named_card():
     h.run("karnus", Location.MARS, "p1", victim_card)
     assert "nero" in h.state.banished  # the card under Karnus
     assert victim_card in h.state.banished  # opponent forced to banish
+
+
+# --------------------------------------------------------------------------- #
+# Optional abilities: "you may" has to include "you may not"
+# --------------------------------------------------------------------------- #
+
+
+def test_group_counselor_can_be_declined_outright():
+    """Declining the first (optional) pick leaves the banished pile and deck alone.
+
+    An optional decision reaches the client as `min_choices == 0`; answering it with
+    no tokens at all is what the UI's Decline button sends.
+    """
+    h = Harness()
+    h.banished("darrow", "sevro")
+    h.deck("mustang")
+    h.run("group-counselor", Location.MARS, lambda req: None)
+    assert h.state.banished == ["darrow", "sevro"]
+    assert h.state.deck == ["mustang"]
+
+
+@pytest.mark.parametrize("card_id", sorted(REGISTRY))
+def test_every_optional_prompt_can_be_declined(card_id: str):
+    """Same board as the smoke test, but every optional prompt is declined.
+
+    Declining is now reachable from the UI, so it is a path every script has to
+    survive — no hang, no crash, no lost or duplicated card.
+    """
+    h = Harness()
+    src = CARDS[card_id]
+    used = {card_id}
+    under = some(Color.GOLD if not src.is_gold else Color.RED, used)
+    used.add(under)
+    other = some(Color.BLUE, used)
+    used.add(other)
+    h.place(Location.MARS, other, under, card_id)
+    h.place(Location.JUPITER, some(Color.RED, used))
+    used.add(h.state.location(Location.JUPITER).top().card_id)
+    h.deck(some(Color.PINK, used), some(Color.GREEN, used | {some(Color.PINK, used)}))
+    h.banished(some(Color.WHITE, used))
+    h.state.player("p0").has_sovereign = True
+
+    before = sorted(h.state.all_card_ids())
+    decline_if_optional = lambda r: None if r.min_choices == 0 else r.options[0]  # noqa: E731
+    h.run(card_id, Location.MARS, *[decline_if_optional] * 12)
+    after = sorted(h.state.all_card_ids())
+    assert before == after, f"{card_id} lost/duplicated a card when declined"

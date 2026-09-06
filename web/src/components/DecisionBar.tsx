@@ -55,6 +55,12 @@ export function DecisionBar({
             {pending.options.map((o, i) => (
               <OptionButton key={o.token} o={o} i={i} onClick={() => onAnswer([o.token])} />
             ))}
+            {/* An optional decision (min_choices 0) is answerable with nothing at
+                all — "you may…" always includes "you may not". Without this the
+                only way past the prompt is to take the effect. */}
+            {pending.min_choices === 0 && (
+              <DeclineButton i={pending.options.length} onClick={() => onAnswer([])} />
+            )}
           </div>
         </motion.div>
       </div>
@@ -87,6 +93,29 @@ export function DecisionBar({
   }
 
   return null;
+}
+
+// Declining is not one of the game's choices, so it does not take a caste tint —
+// it reads as the way out of the prompt rather than another thing to pick.
+function DeclineButton({ i, onClick }: { i: number; onClick: () => void }) {
+  return (
+    <motion.button
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: Math.min(i * 0.025, 0.3) }}
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.96 }}
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-none transition-colors"
+      style={{
+        background: "rgba(255,255,255,.05)",
+        boxShadow: "inset 0 0 0 1px rgba(255,255,255,.22)",
+        color: "#cbbfb8",
+      }}
+    >
+      <span className="font-semibold">Decline</span>
+    </motion.button>
+  );
 }
 
 function OptionButton({ o, i, onClick }: { o: Option; i: number; onClick: () => void }) {

@@ -189,6 +189,12 @@ routes through (Luna bonus, the die, Boneriders, Jackal). So no offensive card s
 knows blocks exist. If you add a card that steals or force-banishes, use these
 primitives and you get blocking for free.
 
+The block window opens on the *attempt*, so it has to come before anything the victim
+is made to do. Keep every prompt aimed at the victim — "which card do you give up?",
+"which do you banish?" — **inside** the primitive, after the window closes; asking
+first and calling the primitive with the answer makes the block look like it did
+nothing, because the victim has already been marched through surrendering a card.
+
 ### Opponent decisions are free
 
 A `DecisionRequest` carries the `seat` that must answer. The engine parks it, and the

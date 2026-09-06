@@ -250,11 +250,23 @@ def _offer_card_block(ctx: Ctx, defender: str) -> Generator[DecisionRequest, Opt
 
 
 def steal_card(
-    d: Deploy, victim: str, card_id: str
+    d: Deploy, victim: str, card_id: str | None = None
 ) -> Generator[DecisionRequest, Option | None, bool]:
-    """Move `card_id` from `victim`'s hand to the actor's hand, unless blocked."""
+    """Take a card from `victim`'s hand into the actor's, unless blocked.
+
+    `card_id` names the card to take; pass None for the printed "they choose the
+    card" wording and the victim picks. That pick belongs *inside* here, after the
+    block window: the block cards stop the opponent's *attempt*, so a blocked steal
+    must never have made the victim hand anything over in the first place.
+    """
+    if not d.ctx.hand_of(victim):
+        return False
     if (yield from _offer_card_block(d.ctx, victim)):
         return False
+    if card_id is None:
+        hand = list(d.ctx.hand_of(victim))
+        choice = yield d.ctx.choose_card(victim, "Give a card to your opponent", hand, kind="give")
+        card_id = choice.card_id if choice else hand[0]
     d.ctx.state.player(victim).hand.remove(card_id)
     d.ctx.state.player(d.seat).hand.append(card_id)
     d.ctx._emit(CardStolen(from_seat=victim, to_seat=d.seat, card_id=card_id))
