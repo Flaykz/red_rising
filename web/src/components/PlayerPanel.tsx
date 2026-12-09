@@ -36,7 +36,7 @@ export function PlayerPanel({
           : "inset 0 0 0 1px rgba(255,255,255,.09)",
       }}
       transition={{ duration: 0.35 }}
-      className="rounded-xl px-3 py-2 bg-black/35 backdrop-blur-sm"
+      className="min-w-0 rounded-xl px-3 py-2 bg-black/35 backdrop-blur-sm"
     >
       <div className="flex items-center gap-2 flex-wrap">
         <span
@@ -44,7 +44,7 @@ export function PlayerPanel({
           style={{ background: seatColor(p.seat), opacity: isCurrent ? 1 : 0.55 }}
           title={isCurrent ? turnLabel : p.name}
         />
-        <span className="font-display font-bold text-[15px] leading-none">{p.name}</span>
+        <span className="min-w-0 break-words font-display font-bold text-[15px] leading-none">{p.name}</span>
         <span className="text-[10px] uppercase tracking-[0.14em] opacity-45">
           {text("player.house", { name: p.house })}
         </span>

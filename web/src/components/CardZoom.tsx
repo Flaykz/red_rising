@@ -122,35 +122,72 @@ export function Zoomable({
   cardId,
   list,
   children,
-  disabled,
+  onSelect,
+  selectLocation = false,
+  showInspect = false,
   className,
 }: {
   cardId: string | null;
   list?: string[];
   children: ReactNode;
-  /** Set when the card is a legal choice — the click belongs to the game then. */
-  disabled?: boolean;
+  onSelect?: () => void;
+  /** Let a normal click bubble to the location's selection handler. */
+  selectLocation?: boolean;
+  showInspect?: boolean;
   className?: string;
 }) {
   const { peek, endPeek, inspect, expandedSource, inspecting } = useCardZoom();
   const sourceId = useId();
+  const card = useCard(cardId);
+  const text = useText();
   if (!cardId) return <div className={className}>{children}</div>;
 
+  const name = card?.name ?? cardId;
+  const inspectLabel = text("board.inspect_card", { name });
   return (
     <div
-      className={className}
-      style={expandedSource === sourceId ? { opacity: 0 } : undefined}
-      onMouseEnter={(event) => {
-        if (!inspecting) peek(cardId, sourceId, event.currentTarget);
+      className={`relative ${className ?? ""}`}
+      onPointerEnter={(event) => {
+        if (!inspecting && event.pointerType === "mouse") peek(cardId, sourceId, event.currentTarget);
       }}
-      onMouseLeave={endPeek}
-      onClick={disabled ? undefined : () => inspect(cardId, list)}
+      onPointerLeave={endPeek}
+      onClick={selectLocation || onSelect ? undefined : () => inspect(cardId, list)}
       onContextMenu={(e) => {
         e.preventDefault();
         inspect(cardId, list);
       }}
     >
-      {children}
+      <div style={expandedSource === sourceId ? { opacity: 0 } : undefined}>{children}</div>
+      {onSelect && (
+        <button
+          type="button"
+          aria-label={text("board.select_card", { name })}
+          className="absolute inset-0 z-10 cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
+          onClick={(event) => {
+            event.stopPropagation();
+            endPeek();
+            onSelect();
+          }}
+        />
+      )}
+      {(showInspect || onSelect) && (
+        <button
+          type="button"
+          aria-label={inspectLabel}
+          title={inspectLabel}
+          className="absolute top-0.5 right-0.5 z-20 grid size-7 place-items-center rounded-full border border-white/35 bg-[#160d0f] text-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
+          onPointerEnter={endPeek}
+          onClick={(event) => {
+            event.stopPropagation();
+            inspect(cardId, list);
+          }}
+        >
+          <svg viewBox="0 0 16 16" width={15} height={15} fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+            <circle cx="6.75" cy="6.75" r="4" />
+            <path d="m9.75 9.75 3.5 3.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }
@@ -351,6 +388,8 @@ function InspectorModal({
   onBack: () => void;
 }) {
   const list = state?.list ?? [];
+  const card = useCard(state?.id);
+  const text = useText();
   const trail = state?.trail ?? [];
   // -1 when you have followed a reference off the list you opened from; the
   // position counter is meaningless then, so it hides rather than reading "0 / 3".
@@ -379,6 +418,9 @@ function InspectorModal({
           onClick={onClose}
         >
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={card?.name ?? text("board.card_details")}
             initial={{ scale: 0.92, y: 18 }}
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.95, y: 10 }}
@@ -390,7 +432,7 @@ function InspectorModal({
               dir="◀"
               disabled={idx <= 0}
               onClick={() => onNavigate(list[idx - 1])}
-              label="Previous card"
+              label={text("board.previous_card")}
             />
             <div>
               <CardFull
@@ -398,28 +440,34 @@ function InspectorModal({
                 width={Math.min(340, typeof window !== "undefined" ? window.innerWidth - 130 : 340)}
                 onCardRef={onFollow}
               />
-              <div className="text-center text-xs opacity-50 mt-2 tabular-nums h-6 flex items-center justify-center gap-3">
+              <div className="mt-2 flex items-center justify-center gap-3 text-center text-xs tabular-nums">
                 {trail.length > 0 && (
                   <button
                     onClick={onBack}
                     className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-amber-200 transition"
                   >
-                    ← back
+                    {text("board.back_card")}
                   </button>
                 )}
                 {idx >= 0 && list.length > 1 && (
                   <span>
-                    {idx + 1} / {list.length} · ← → to browse
+                    {idx + 1} / {list.length}
                   </span>
                 )}
-                <span className="opacity-70">Esc to {trail.length ? "go back" : "close"}</span>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-md border border-white/20 bg-white/10 px-3 py-2 text-amber-100 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber-200"
+                >
+                  {text("board.close_card")}
+                </button>
               </div>
             </div>
             <NavBtn
               dir="▶"
               disabled={idx < 0 || idx >= list.length - 1}
               onClick={() => onNavigate(list[idx + 1])}
-              label="Next card"
+              label={text("board.next_card")}
             />
           </motion.div>
         </motion.div>

@@ -1,34 +1,31 @@
 import { motion } from "framer-motion";
 import { useId } from "react";
-import type { Option, PendingDecision, WaitingOn } from "../types";
+import type { LocationView, Option, PendingDecision, WaitingOn } from "../types";
 import { useCard } from "../cards";
-import { caste, LOCATION, LOCATION_LABEL, portrait } from "../theme";
+import { caste, LOCATION, portrait } from "../theme";
 import { Icon, LOCATION_ICON } from "./Icons";
 import { useText } from "../language";
+import { decisionPrompt, useDecisionOptionLabel } from "../decisionText";
 
 const ACTIONS = {
   lead: { label: "turn.lead", detail: "turn.lead_detail", icon: "Deploy" },
   scout: { label: "turn.scout", detail: "turn.scout_detail", icon: "Deck" },
 } as const;
 
-const TURN_PROMPTS = {
-  deploy: "turn.deploy_card",
-  deploy_to: "turn.deploy_to",
-  complete: "turn.complete_lead",
-  scout_to: "turn.scout_to",
-} as const;
-
-// Every decision in the game is answerable from here, whatever else the board
-// offers. Options that name a card or a location get shown as that thing —
-// a portrait, or the location's own icon and colour — rather than as its id.
+// The bar keeps the prompt visible and gives buttons to choices that cannot
+// already be selected in the hand or on the location track.
 export function DecisionBar({
   pending,
   waiting,
+  hand,
+  locations,
   onAnswer,
   sending,
 }: {
   pending: PendingDecision | null;
   waiting: WaitingOn | null;
+  hand: readonly string[];
+  locations: readonly LocationView[];
   onAnswer: (tokens: string[]) => void;
   /** An answer is in flight for this decision; the options should go quiet. */
   sending?: boolean;
@@ -43,7 +40,11 @@ export function DecisionBar({
   // question. Keying the inner block on the decision id replays the entrance
   // without ever gating the new prompt on the old one leaving.
   if (pending) {
-    const prompt = TURN_PROMPTS[pending.kind as keyof typeof TURN_PROMPTS];
+    const options = pending.options.filter((option) =>
+      !(option.card_id && hand.includes(option.card_id)) &&
+      !(option.location && locations.some((location) => location.location === option.location)),
+    );
+    const canDecline = pending.min_choices === 0;
     return (
       <div
         className="shrink-0 border-t border-amber-400/45 bg-gradient-to-t from-[#1a0d10] to-[#12080b]/95 backdrop-blur px-3 sm:px-4 py-2.5"
@@ -55,10 +56,10 @@ export function DecisionBar({
           animate={{ y: 0, opacity: 1 }}
           transition={{ type: "spring", stiffness: 420, damping: 34 }}
         >
-          <div className="flex items-baseline gap-2 mb-2">
+          <div className="flex flex-wrap items-baseline justify-center gap-x-2 gap-y-1 text-center">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-300 pulse-ring shrink-0" />
             <span className="font-display text-[13px] font-bold tracking-wide text-amber-200">
-              {prompt ? text(prompt) : pending.prompt}
+              {decisionPrompt(pending.prompt, text)}
             </span>
             {sending && <span className="text-[11px] opacity-50">{text("decisionBar.sending_progress")}</span>}
             {pending.max_choices > 1 && (
@@ -67,20 +68,17 @@ export function DecisionBar({
               </span>
             )}
           </div>
-          <div
-            className="flex flex-wrap gap-1.5 transition-opacity"
-            style={{ opacity: sending ? 0.4 : 1, pointerEvents: sending ? "none" : undefined }}
-          >
-            {pending.options.map((o, i) => (
-              <OptionButton key={o.token} o={o} i={i} onClick={() => onAnswer([o.token])} />
-            ))}
-            {/* An optional decision (min_choices 0) is answerable with nothing at
-                all — "you may…" always includes "you may not". Without this the
-                only way past the prompt is to take the effect. */}
-            {pending.min_choices === 0 && (
-              <DeclineButton i={pending.options.length} onClick={() => onAnswer([])} />
-            )}
-          </div>
+          {(options.length > 0 || canDecline) && (
+            <div
+              className="mt-2 flex flex-wrap justify-center gap-1.5 transition-opacity"
+              style={{ opacity: sending ? 0.4 : 1, pointerEvents: sending ? "none" : undefined }}
+            >
+              {options.map((o, i) => (
+                <OptionButton key={o.token} o={o} i={i} onClick={() => onAnswer([o.token])} />
+              ))}
+              {canDecline && <DeclineButton i={options.length} onClick={() => onAnswer([])} />}
+            </div>
+          )}
         </motion.div>
       </div>
     );
@@ -91,7 +89,7 @@ export function DecisionBar({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="shrink-0 border-t border-white/10 bg-black/50 backdrop-blur px-4 py-2.5 flex items-center gap-2 text-sm"
+        className="shrink-0 border-t border-white/10 bg-black/50 backdrop-blur px-4 py-2.5 flex items-center justify-center gap-2 text-sm"
       >
         <span className="flex gap-1" aria-hidden="true">
           {[0, 1, 2].map((n) => (
@@ -107,7 +105,7 @@ export function DecisionBar({
           {text("decisionBar.waiting_for")} <span className="font-semibold text-amber-200/90">{waiting.name}</span>
         </span>
         <span className="opacity-40 text-xs truncate">
-          {waiting.prompt === "Choose your action" ? text("turn.choose_action") : waiting.prompt}
+          {decisionPrompt(waiting.prompt, text)}
         </span>
       </motion.div>
     );
@@ -134,7 +132,7 @@ function TurnActions({
       className="relative z-10 shrink-0 border-y border-amber-300/30 bg-[#1a1014] px-3 py-2 sm:px-5 sm:py-3"
     >
       <div className="mx-auto max-w-3xl">
-        <h2 id={headingId} className="mb-1.5 flex items-center gap-2 font-display text-sm font-bold text-amber-100 sm:text-base">
+        <h2 id={headingId} className="mb-1.5 flex items-center justify-center gap-2 text-center font-display text-sm font-bold text-amber-100 sm:text-base">
           <span className="size-1.5 shrink-0 rounded-full bg-amber-300" aria-hidden="true" />
           {text("turn.your_choice")}
         </h2>
@@ -199,7 +197,7 @@ function DeclineButton({ i, onClick }: { i: number; onClick: () => void }) {
 
 function OptionButton({ o, i, onClick }: { o: Option; i: number; onClick: () => void }) {
   const card = useCard(o.card_id);
-  const text = useText();
+  const label = useDecisionOptionLabel(o);
   const locMeta = o.location ? LOCATION[o.location] : undefined;
   const tint = card ? caste(card.color).base : (locMeta?.color ?? "#e8bc55");
 
@@ -217,12 +215,10 @@ function OptionButton({ o, i, onClick }: { o: Option; i: number; onClick: () => 
   ) : o.location ? (
     <>
       <Icon name={LOCATION_ICON[o.location] ?? "Deck"} size={15} style={{ color: tint }} />
-      <span className="font-semibold">
-        {o.location === "Institute" ? text("board.institute") : LOCATION_LABEL[o.location] ?? o.location}
-      </span>
+      <span className="font-semibold">{label}</span>
     </>
   ) : (
-    <span className="font-semibold capitalize">{o.tag === "deck" && o.label === "Gain top of deck (roll die)" ? text("turn.gain_deck") : o.label}</span>
+    <span className="font-semibold">{label}</span>
   );
 
   return (

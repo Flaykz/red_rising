@@ -23,11 +23,13 @@ export function LocationPile({
   loc,
   selectable,
   onSelect,
+  selectCard,
   width,
 }: {
   loc: LocationView;
   selectable: boolean;
   onSelect?: () => void;
+  selectCard?: (id: string) => (() => void) | undefined;
   /** Card width in px — the board sizes its piles to the room it actually has. */
   width: number;
 }) {
@@ -41,14 +43,29 @@ export function LocationPile({
   const roomy = w >= 118;
   const band = stripEm(loc.cards.length);
   const ids = loc.cards.map((c) => c.card_id).filter((x): x is string => !!x);
+  const name = loc.location === "Institute" ? text("board.institute") : loc.location;
+  const HeaderTag = selectable ? "button" : "div";
+  const cardAction = (slot: LocationView["cards"][number]) =>
+    slot.card_id && !slot.face_down ? selectCard?.(slot.card_id) : undefined;
 
   return (
-    <div className="flex flex-col items-center gap-1.5" style={{ width: w + 16 }}>
+    <div
+      onClick={selectable ? onSelect : undefined}
+      className={`flex flex-col items-center gap-1.5 rounded-xl transition-shadow ${selectable ? "cursor-pointer bg-amber-300/5" : ""}`}
+      style={{
+        width: w + 16,
+        boxShadow: selectable
+          ? "inset 0 0 0 2px var(--gild), 0 0 22px rgba(232,188,85,.35)"
+          : undefined,
+      }}
+    >
       {/* The header keeps a fixed budget so the board can size its cards without
           the label height chasing the card height. The bonus line is the first
           thing to go when the pile gets small. */}
-      <div
-        className="flex flex-col items-center justify-end gap-0.5 text-center leading-none"
+      <HeaderTag
+        type={selectable ? "button" : undefined}
+        aria-label={selectable ? text("board.select_location", { name }) : undefined}
+        className={`flex flex-col items-center justify-end gap-0.5 text-center leading-none ${selectable ? "cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-amber-200" : ""}`}
         style={{ height: HEADER_H }}
       >
         <span
@@ -72,29 +89,22 @@ export function LocationPile({
             color: selectable ? undefined : meta.color,
           }}
         >
-          {loc.location === "Institute" ? text("board.institute") : loc.location}
+          {name}
         </span>
         {roomy && bonus && (
           <span className="text-[9.5px] uppercase tracking-wide opacity-45 leading-tight">
             {text(bonus)}
           </span>
         )}
-      </div>
+      </HeaderTag>
 
-      <motion.div
-        onClick={selectable ? onSelect : undefined}
-        animate={selectable ? { scale: 1 } : { scale: 1 }}
-        whileHover={selectable ? { scale: 1.03 } : undefined}
-        className={`relative w-full rounded-xl p-2 transition-colors ${
-          selectable ? "cursor-pointer" : ""
-        }`}
+      <div
+        className="relative w-full rounded-xl p-2"
         style={{
           minHeight: w * 1.4 + 22,
           // The plinth: a soft pool of the location's own light on the felt.
           background: `radial-gradient(120% 70% at 50% 0%, ${meta.color}1f, transparent 70%), rgba(0,0,0,.28)`,
-          boxShadow: selectable
-            ? `inset 0 0 0 2px var(--gild), 0 0 22px rgba(232,188,85,.35)`
-            : `inset 0 0 0 1px ${meta.color}2e`,
+          boxShadow: selectable ? undefined : `inset 0 0 0 1px ${meta.color}2e`,
         }}
       >
         {loc.cards.length === 0 && (
@@ -108,8 +118,21 @@ export function LocationPile({
 
         <div className="relative flex flex-col items-center">
           {covered.map((c, i) => (
-            <Zoomable key={c.card_id ?? `face-down-${i}`} cardId={c.face_down ? null : c.card_id} list={ids}>
-              <CardView cardId={c.card_id} faceDown={c.face_down} width={w} strip stripHeight={band} />
+            <Zoomable
+              key={c.card_id ?? `face-down-${i}`}
+              cardId={c.face_down ? null : c.card_id}
+              list={ids}
+              selectLocation={selectable}
+              onSelect={cardAction(c)}
+            >
+              <CardView
+                cardId={c.card_id}
+                faceDown={c.face_down}
+                width={w}
+                selectable={!!cardAction(c)}
+                strip
+                stripHeight={band}
+              />
             </Zoomable>
           ))}
           <AnimatePresence mode="popLayout" initial={false}>
@@ -121,8 +144,19 @@ export function LocationPile({
                 exit={{ opacity: 0, scale: 0.9 }}
                 transition={{ type: "spring", stiffness: 420, damping: 28 }}
               >
-                <Zoomable cardId={top.face_down ? null : top.card_id} list={ids}>
-                  <CardView cardId={top.card_id} faceDown={top.face_down} width={w} />
+                <Zoomable
+                  cardId={top.face_down ? null : top.card_id}
+                  list={ids}
+                  selectLocation={selectable}
+                  showInspect={selectable}
+                  onSelect={cardAction(top)}
+                >
+                  <CardView
+                    cardId={top.card_id}
+                    faceDown={top.face_down}
+                    width={w}
+                    selectable={!!cardAction(top)}
+                  />
                 </Zoomable>
               </motion.div>
             )}
@@ -134,7 +168,7 @@ export function LocationPile({
             {loc.cards.length}
           </div>
         )}
-      </motion.div>
+      </div>
     </div>
   );
 }

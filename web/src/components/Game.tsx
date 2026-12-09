@@ -124,15 +124,6 @@ export function Game({ creds }: { creds: Creds }) {
 
   const yourTurn = !replay && !!live?.pending;
   const hand = view.you.hand;
-  const choosingAction = live?.pending?.kind === "action";
-  const decisionBar = !replay && !view.finished && (
-    <DecisionBar
-      pending={live?.pending ?? null}
-      waiting={live?.waiting_on ?? null}
-      onAnswer={answer}
-      sending={awaitingServer}
-    />
-  );
 
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden">
@@ -190,60 +181,63 @@ export function Game({ creds }: { creds: Creds }) {
 
       <div className="flex-1 flex min-h-0">
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Across the table. Once the game is over their hand comes with them:
-              scoring is done in the open, and the final board is the thing you
-              most want to look at while you argue about the result. */}
-          <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 pt-3 shrink-0">
+          <div className="grid shrink-0 grid-cols-2 items-start gap-2 px-3 pt-3 pb-1.5 sm:flex sm:flex-wrap sm:justify-center sm:px-4">
             {view.opponents.map((o) => (
-              <div key={o.seat} className="flex items-center gap-2 flex-wrap">
-                <PlayerPanel
-                  p={o}
-                  isSelf={false}
-                  isCurrent={o.seat === view.current_player_seat}
-                  handCount={o.hand_count}
-                  compact={narrowPanels}
-                />
-                {o.final_hand && (
-                  <div className="flex gap-1">
-                    {o.final_hand.map((id) => (
-                      <Zoomable key={id} cardId={id} list={o.final_hand!}>
-                        <CardView cardId={id} width={narrowPanels ? 40 : 52} />
-                      </Zoomable>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <PlayerPanel
+                key={o.seat}
+                p={o}
+                isSelf={false}
+                isCurrent={o.seat === view.current_player_seat}
+                handCount={o.hand_count}
+                compact={narrowPanels}
+              />
             ))}
+            <PlayerPanel
+              p={view.you}
+              isSelf
+              isCurrent={view.you.seat === view.current_player_seat}
+              handCount={hand.length}
+              compact={narrowPanels}
+            />
           </div>
+          {view.opponents.map((opponent) => {
+            const cards = opponent.final_hand;
+            return cards?.length ? (
+              <div key={opponent.seat} className="flex shrink-0 flex-wrap gap-1 px-3 pb-1.5 sm:px-4">
+                {cards.map((id) => (
+                  <Zoomable key={id} cardId={id} list={cards}>
+                    <CardView cardId={id} width={narrowPanels ? 40 : 52} />
+                  </Zoomable>
+                ))}
+              </div>
+            ) : null;
+          })}
 
           {/* Shared board spaces first — the two tracks both players read off the
               same way — then the locations themselves. */}
           <BoardTracks view={view} compact={narrowPanels} />
-          <Board locations={view.locations} locTokens={locTokens} onSelect={(t) => answer([t])} />
-          {choosingAction && decisionBar}
+          <Board locations={view.locations} locTokens={locTokens} cardTokens={cardTokens} onSelect={(t) => answer([t])} />
+          {!replay && !view.finished && (
+            <DecisionBar
+              pending={live?.pending ?? null}
+              waiting={live?.waiting_on ?? null}
+              hand={hand}
+              locations={view.locations}
+              onAnswer={answer}
+              sending={awaitingServer}
+            />
+          )}
 
-          {/* Your side of the table */}
           <div className="flex-[2] min-h-[186px] flex flex-col border-t border-white/10 bg-black/30 backdrop-blur-sm">
-            <div className="shrink-0 px-3 sm:px-4 pt-2 flex items-center gap-3 flex-wrap">
-              <div className="min-w-[240px]">
-                <PlayerPanel
-                  p={view.you}
-                  isSelf
-                  isCurrent={view.you.seat === view.current_player_seat}
-                  handCount={hand.length}
-                  compact={narrowPanels}
-                />
-              </div>
-              <span className="text-[10px] uppercase tracking-[0.18em] opacity-35 hidden sm:block">
-                hover a card to read it · click to inspect
-              </span>
-            </div>
-            <Hand hand={hand} cardTokens={cardTokens} onPlay={answer} yourTurn={yourTurn} />
+            <p className="hidden shrink-0 px-3 pt-1.5 text-center text-[10px] leading-tight text-white/55 sm:block">
+              {text(cardTokens.size || locTokens.size ? "board.inspect_while_choosing" : "board.inspect_hint")}
+            </p>
+            <Hand hand={hand} cardTokens={cardTokens} onPlay={answer} />
           </div>
 
           {/* A finished game takes the screen for its own reckoning, then folds
               down to a one-line result so the live table stays inspectable. */}
-          {view.finished ? <Reckoning view={view} /> : !choosingAction && decisionBar}
+          {view.finished && <Reckoning view={view} />}
         </div>
 
         <AnimatePresence initial={false}>
@@ -310,10 +304,12 @@ export function Game({ creds }: { creds: Creds }) {
 function Board({
   locations,
   locTokens,
+  cardTokens,
   onSelect,
 }: {
   locations: PlayerView["locations"];
   locTokens: Map<string, string>;
+  cardTokens: Map<string, string>;
   onSelect: (token: string) => void;
 }) {
   const tallest = Math.max(1, ...locations.map((l) => l.cards.length));
@@ -350,6 +346,10 @@ function Board({
             width={cardWidth}
             selectable={locTokens.has(loc.location)}
             onSelect={() => onSelect(locTokens.get(loc.location)!)}
+            selectCard={(id) => {
+              const token = cardTokens.get(id);
+              return token ? () => onSelect(token) : undefined;
+            }}
           />
         ))}
       </div>
@@ -363,12 +363,10 @@ function Hand({
   hand,
   cardTokens,
   onPlay,
-  yourTurn,
 }: {
   hand: string[];
   cardTokens: Map<string, string>;
   onPlay: (tokens: string[]) => void;
-  yourTurn: boolean;
 }) {
   const mid = (hand.length - 1) / 2;
   const { ref, cardWidth } = useFitCards({
@@ -386,7 +384,7 @@ function Hand({
     >
       <AnimatePresence initial={false}>
         {hand.map((id, i) => {
-          const playable = cardTokens.has(id);
+          const token = cardTokens.get(id);
           const off = hand.length > 1 ? (i - mid) / Math.max(mid, 1) : 0;
           return (
             <motion.div
@@ -409,12 +407,11 @@ function Hand({
               transition={{ type: "spring", stiffness: 340, damping: 30, delay: i * 0.03 }}
               className="shrink-0 origin-bottom"
             >
-              <Zoomable cardId={id} list={hand} disabled={playable && yourTurn}>
+              <Zoomable cardId={id} list={hand} onSelect={token ? () => onPlay([token]) : undefined}>
                 <CardView
                   cardId={id}
                   width={cardWidth}
-                  selectable={playable}
-                  onClick={playable ? () => onPlay([cardTokens.get(id)!]) : undefined}
+                  selectable={!!token}
                 />
               </Zoomable>
             </motion.div>
