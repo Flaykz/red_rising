@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import type { LocationView } from "../types";
-import { LOCATION, LOCATION_LABEL } from "../theme";
+import { LOCATION } from "../theme";
+import { useText } from "../language";
 import { CardView, stripEm } from "./CardView";
 import { Icon, LOCATION_ICON } from "./Icons";
 import { Zoomable } from "./CardZoom";
@@ -10,6 +11,13 @@ import { Zoomable } from "./CardZoom";
 // so you can see what just landed.
 /** Fixed vertical budget for a location's label block (see useFitCards.chrome). */
 export const HEADER_H = 58;
+
+const BONUS_LABELS = {
+  Jupiter: "board.jupiter_bonus",
+  Mars: "board.mars_bonus",
+  Luna: "board.luna_bonus",
+  Institute: "board.institute_bonus",
+} as const;
 
 export function LocationPile({
   loc,
@@ -23,9 +31,11 @@ export function LocationPile({
   /** Card width in px — the board sizes its piles to the room it actually has. */
   width: number;
 }) {
+  const text = useText();
   const covered = loc.cards.slice(0, -1);
   const top = loc.cards[loc.cards.length - 1];
-  const meta = LOCATION[loc.location] ?? { color: "#888", glow: "#888", bonus: "" };
+  const meta = LOCATION[loc.location] ?? { color: "#888", glow: "#888" };
+  const bonus = BONUS_LABELS[loc.location as keyof typeof BONUS_LABELS];
   const w = width;
   // Below this the label furniture costs more than it tells you.
   const roomy = w >= 118;
@@ -62,11 +72,11 @@ export function LocationPile({
             color: selectable ? undefined : meta.color,
           }}
         >
-          {LOCATION_LABEL[loc.location] ?? loc.location}
+          {loc.location === "Institute" ? text("board.institute") : loc.location}
         </span>
-        {roomy && (
+        {roomy && bonus && (
           <span className="text-[9.5px] uppercase tracking-wide opacity-45 leading-tight">
-            {meta.bonus}
+            {text(bonus)}
           </span>
         )}
       </div>

@@ -28,6 +28,7 @@ import { RichText } from "./RichText";
 import { Icon } from "./Icons";
 import { Counter, HeliumIcon, SovereignIcon } from "./Tokens";
 import { NARROW, useMediaQuery } from "../useMediaQuery";
+import { colorLabel, useLanguage, useText } from "../language";
 
 // The end of a game is the one moment where everything is public: both hands go
 // face up, the wildcards resolve, and seven separate rules turn a table into two
@@ -49,12 +50,12 @@ import { NARROW, useMediaQuery } from "../useMediaQuery";
 
 type Tab = "tally" | "hands" | "wilds" | "board";
 
-const TABS: { key: Tab; label: string }[] = [
-  { key: "tally", label: "Tally" },
-  { key: "hands", label: "Hands" },
-  { key: "wilds", label: "Wildcards" },
-  { key: "board", label: "Board" },
-];
+const TABS = [
+  { key: "tally", label: "score.tab_tally" },
+  { key: "hands", label: "score.tab_hands" },
+  { key: "wilds", label: "score.tab_wilds" },
+  { key: "board", label: "score.tab_board" },
+] as const;
 
 /** One seat, with everything the end-game screen needs about it in one place. */
 interface Finalist {
@@ -69,61 +70,60 @@ interface Finalist {
 }
 
 const ROWS: {
-  key: keyof ScoreBreakdown;
-  label: string;
+  key: keyof ScoreBreakdown;  label: Parameters<ReturnType<typeof useText>>[0];
   icon: ReactNode;
   tint: string;
   /** The rule, in one line — half of "where did that number come from". */
-  rule: string;
+  rule: Parameters<ReturnType<typeof useText>>[0];
 }[] = [
   {
     key: "core_values",
-    label: "Core values",
+    label: "score.row_core_values",
     icon: <Icon name="PointValue" size={13} />,
     tint: "#cfc3bd",
-    rule: "Every card left in your hand pays its printed core value.",
+    rule: "score.rule_core_values",
   },
   {
     key: "card_bonuses",
-    label: "Card bonuses",
+    label: "score.row_card_bonuses",
     icon: <Icon name="EndGame" size={13} />,
     tint: "#c9a4e8",
-    rule: "Each 🏆 clause that holds pays out, plus anything taken during the ⏰ phase.",
+    rule: "score.rule_card_bonuses",
   },
   {
     key: "fleet",
-    label: "Fleet Track",
+    label: "score.row_fleet",
     icon: <Icon name="Jupiter" size={13} />,
     tint: LOCATION.Jupiter.color,
-    rule: "The space you reached pays its printed amount, and the curve steepens the whole way.",
+    rule: "score.rule_fleet",
   },
   {
     key: "helium",
-    label: `Helium ×${HELIUM_POINTS}`,
+    label: "score.row_helium",
     icon: <HeliumIcon size={13} />,
     tint: LOCATION.Mars.color,
-    rule: `${HELIUM_POINTS} VP for every Helium crystal you hold.`,
+    rule: "score.rule_helium",
   },
   {
     key: "sovereignty",
-    label: "Sovereignty",
+    label: "score.row_sovereignty",
     icon: <SovereignIcon size={13} />,
     tint: LOCATION.Luna.color,
-    rule: `${SOVEREIGN_POINTS} VP to whoever holds the Sovereign token at the end — and it breaks a tie.`,
+    rule: "score.rule_sovereignty",
   },
   {
     key: "influence",
-    label: "Influence",
+    label: "score.row_influence",
     icon: <Icon name="Institute" size={13} />,
     tint: LOCATION.Institute.color,
-    rule: "4 VP per token for the house with the most influence, 2 for the second, 1 for the rest.",
+    rule: "score.rule_influence",
   },
   {
     key: "excess_penalty",
-    label: "Excess cards",
+    label: "score.row_excess_penalty",
     icon: <Icon name="Banish" size={12} />,
     tint: "#c0605e",
-    rule: `−${EXCESS_CARD_PENALTY} for every card over the hand limit of ${HAND_SIZE_LIMIT}.`,
+    rule: "score.rule_excess_penalty",
   },
 ];
 
@@ -132,12 +132,17 @@ const signed = (n: number) => (n < 0 ? `−${Math.abs(n)}` : n > 0 ? `+${n}` : "
 const cardName = (id: string) => getCard(id)?.name ?? id;
 
 /** A wildcard's identity, printed the way a player would say it. */
-function identity(choice: { kind: string; value: string | null }): string {
-  if (choice.value === null) return "as printed";
-  return choice.kind === "gray" ? choice.value : cardName(choice.value);
+function useIdentity() {
+  const language = useLanguage();
+  const text = useText();
+  return ({ kind, value }: { kind: string; value: string | null }) => {
+    if (value === null) return text("score.printed");
+    return kind === "gray" ? colorLabel(value, language) : cardName(value);
+  };
 }
 
 export function Reckoning({ view }: { view: PlayerView }) {
+  const text = useText();
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState<Tab>("tally");
   // Totals roll up from zero once, which is the only bit of theatre the screen
@@ -188,7 +193,7 @@ export function Reckoning({ view }: { view: PlayerView }) {
           onClick={() => setOpen(true)}
           className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[12px]"
         >
-          Back to the reckoning
+          {text("score.back")}
         </button>
       </div>
     );
@@ -206,7 +211,7 @@ export function Reckoning({ view }: { view: PlayerView }) {
         <div className="flex items-start gap-4 flex-wrap">
           <div className="min-w-0">
             <p className="text-[10px] uppercase tracking-[0.4em] opacity-40">
-              Final scoring · {view.turn_number} turns
+              {text("score.heading", { count: view.turn_number })}
             </p>
             <h2
               className="font-display text-2xl sm:text-3xl font-black leading-tight"
@@ -217,14 +222,14 @@ export function Reckoning({ view }: { view: PlayerView }) {
               }}
             >
               {winners.length !== 1
-                ? "A dead heat"
-                : `${winners[0].name} ${winners[0].seat === view.you.seat ? "rises" : "takes it"}`}
+                ? text("score.tie")
+                : text("score.victory", { name: winners[0].name })}
             </h2>
             {/* Equal totals with a single winner means the Sovereign settled it —
                 otherwise the crown beside two matching numbers looks like a bug. */}
             {winners.length === 1 && players.filter((p) => p.total === best).length > 1 && (
               <p className="text-[11px] opacity-55">
-                Tied at {best} — the Sovereign token breaks it.
+                {text("score.tiebreak", { points: best })}
               </p>
             )}
           </div>
@@ -233,16 +238,16 @@ export function Reckoning({ view }: { view: PlayerView }) {
             <button
               onClick={() => setOpen(false)}
               className="px-3 py-1.5 rounded-lg bg-white/8 hover:bg-white/18 text-[12px] font-medium transition"
-              title="Close and look at the live table (Esc)"
+              title={text("score.close")}
             >
-              The table
+              {text("score.table")}
             </button>
             <a
               href="/"
               className="px-3 py-1.5 rounded-lg text-[12px] font-semibold text-black"
               style={{ background: "linear-gradient(#f0c85e, #c9962a)" }}
             >
-              New game
+              {text("score.new")}
             </a>
           </div>
         </div>
@@ -257,9 +262,9 @@ export function Reckoning({ view }: { view: PlayerView }) {
               />
               <span className="font-display font-bold text-[15px]">{p.name}</span>
               {p.seat === view.you.seat && (
-                <span className="text-[9px] uppercase tracking-wider text-amber-300/70">you</span>
+                <span className="text-[9px] uppercase tracking-wider text-amber-300/70">{text("score.self")}</span>
               )}
-              {view.winners.includes(p.seat) && <span title="Winner">👑</span>}
+              {view.winners.includes(p.seat) && <span title={text("score.winner")}>👑</span>}
               <span className="font-display text-3xl font-black text-amber-200 tabular-nums leading-none">
                 <Counter value={revealed ? p.total : 0} />
               </span>
@@ -278,11 +283,11 @@ export function Reckoning({ view }: { view: PlayerView }) {
                   : "bg-white/5 hover:bg-white/12 opacity-70"
               }`}
             >
-              {t.label}
+              {text(t.label)}
             </button>
           ))}
           <span className="self-center pl-2 text-[10px] uppercase tracking-[0.18em] opacity-30 hidden sm:inline">
-            ← → to switch · esc for the table
+            {text("score.keyboard")}
           </span>
         </div>
       </header>
@@ -353,6 +358,8 @@ function Tally({
 }) {
   // One row is always selected rather than all of them collapsed: the panel
   // beside the table is the point of the tab, and an empty panel teaches nothing.
+  const text = useText();
+  const scoreParams = { helium: HELIUM_POINTS, sovereign: SOVEREIGN_POINTS, penalty: EXCESS_CARD_PENALTY, limit: HAND_SIZE_LIMIT };
   const [row, setRow] = useState<keyof ScoreBreakdown>("card_bonuses");
   const cols = `minmax(0,1fr) repeat(${players.length}, minmax(74px, max-content))`;
   const active = ROWS.find((r) => r.key === row)!;
@@ -362,7 +369,7 @@ function Tally({
       <div className="flex-1 min-w-0 w-full">
         <div className="grid items-stretch" style={{ gridTemplateColumns: cols }}>
           <span className="text-[10px] uppercase tracking-[0.2em] opacity-35 pb-1">
-            Where it came from
+            {text("score.breakdown")}
           </span>
           {players.map((p) => (
             <span
@@ -398,7 +405,7 @@ function Tally({
                   >
                     {icon}
                   </span>
-                  <span className="opacity-80">{label}</span>
+                  <span className="opacity-80">{text(label, scoreParams)}</span>
                 </button>
                 {players.map((p, pi) => {
                   const v = values[pi];
@@ -463,7 +470,7 @@ function Tally({
                       }}
                       transition={{ delay: 0.5, duration: 0.7, ease: "easeOut" }}
                       style={{ background: tint }}
-                      title={`${label}: ${p.score[key]}`}
+                      title={`${text(label, scoreParams)}: ${p.score[key]}`}
                     />
                   ),
                 )}
@@ -472,7 +479,7 @@ function Tally({
           ))}
         </div>
         <p className="mt-3 text-[11px] opacity-35">
-          A strong table runs 200–300. Anything past 300 is a rout.
+          {text("score.benchmark")}
         </p>
       </div>
 
@@ -491,9 +498,9 @@ function Tally({
           >
             {active.icon}
           </span>
-          <h3 className="font-display font-bold text-[15px]">{active.label}</h3>
+          <h3 className="font-display font-bold text-[15px]">{text(active.label, scoreParams)}</h3>
         </div>
-        <p className="mt-1.5 text-[12px] opacity-55 leading-snug">{active.rule}</p>
+        <p className="mt-1.5 text-[12px] opacity-55 leading-snug">{text(active.rule, scoreParams)}</p>
         <div className="mt-3 space-y-3">
           {players.map((p) => (
             <div key={p.seat} className="min-w-0">
@@ -525,6 +532,7 @@ function Provenance({
   view: PlayerView;
   onJump: (t: Tab) => void;
 }) {
+  const text = useText();
   const d = p.detail;
   if (!d) return <span className="text-[12px] opacity-45">—</span>;
 
@@ -545,7 +553,7 @@ function Provenance({
               {line.core_value}
             </span>
           ))}
-          {d.cards.length === 0 && <span className="text-[12px] opacity-45">an empty hand</span>}
+          {d.cards.length === 0 && <span className="text-[12px] opacity-45">{text("score.empty_hand_short")}</span>}
         </div>
       );
 
@@ -555,13 +563,11 @@ function Provenance({
       return (
         <div className="text-[12px] opacity-75 space-y-0.5">
           <p>
-            <b className="text-amber-200 tabular-nums">{num(fromCards)}</b> from {scoring.length} of{" "}
-            {d.cards.length} cards
+            <b className="text-amber-200 tabular-nums">{num(fromCards)}</b> · {text("score.bonus_from", { count: scoring.length, total: d.cards.length })}
           </p>
           {d.endgame_ability_points !== 0 && (
             <p>
-              <b className="text-amber-200 tabular-nums">{signed(d.endgame_ability_points)}</b> from
-              ⏰ end-game abilities
+              <b className="text-amber-200 tabular-nums">{signed(d.endgame_ability_points)}</b> {text("score.ability_from")}
             </p>
           )}
           {d.wildcards.length > 0 && (
@@ -569,14 +575,14 @@ function Provenance({
               onClick={() => onJump("wilds")}
               className="text-[11px] text-amber-300/80 hover:text-amber-200 underline underline-offset-2"
             >
-              {d.wildcards.length} wildcard{d.wildcards.length > 1 ? "s" : ""} resolved →
+              {text("score.wild_count", { count: d.wildcards.length })}
             </button>
           )}
           <button
             onClick={() => onJump("hands")}
             className="block text-[11px] text-amber-300/80 hover:text-amber-200 underline underline-offset-2"
           >
-            open the ledger →
+            {text("score.ledger")}
           </button>
         </div>
       );
@@ -588,7 +594,7 @@ function Provenance({
     case "helium":
       return (
         <p className="text-[12px] opacity-75">
-          <b className="text-amber-200 tabular-nums">{d.helium_count}</b> Helium × 3 VP
+          <b className="text-amber-200 tabular-nums">{d.helium_count}</b> {text("score.helium_detail", { points: HELIUM_POINTS })}
         </p>
       );
 
@@ -596,28 +602,27 @@ function Provenance({
       return (
         <p className="text-[12px] opacity-75">
           {p.hasSovereign
-            ? `Holds the Sovereign token — ${SOVEREIGN_POINTS} VP`
-            : "Never took the Sovereign token"}
+            ? text("score.held", { points: SOVEREIGN_POINTS })
+            : text("score.no_sovereign")}
         </p>
       );
 
     case "influence": {
       const rank =
         d.influence_rate === 4
-          ? "the most at the Institute"
+          ? text("score.first_influence")
           : d.influence_rate === 2
-            ? "second most at the Institute"
-            : "behind the leaders";
+            ? text("score.second_influence")
+            : text("score.lower_influence");
       return (
         <div className="text-[12px] opacity-75 space-y-0.5">
           <p>
             <b className="text-amber-200 tabular-nums">{d.influence_count}</b> influence ×{" "}
-            <b className="text-amber-200">{d.influence_rate}</b> VP — {rank}
+            <b className="text-amber-200">{d.influence_rate}</b> {text("score.vp")} — {rank}
           </p>
           {view.neutral_influence > 0 && (
             <p className="opacity-70">
-              the neutral house holds {view.neutral_influence}, which shifts the ranks without
-              scoring
+              {text("score.neutral", { count: view.neutral_influence })}
             </p>
           )}
         </div>
@@ -628,8 +633,8 @@ function Provenance({
       return (
         <p className="text-[12px] opacity-75">
           {d.excess_cards > 0
-            ? `${d.hand_size} cards — ${d.excess_cards} over the limit of ${HAND_SIZE_LIMIT}, at −${EXCESS_CARD_PENALTY} each`
-            : `${d.hand_size} cards, inside the limit of ${HAND_SIZE_LIMIT}`}
+            ? text("score.excess", { size: d.hand_size, extra: d.excess_cards, limit: HAND_SIZE_LIMIT, penalty: EXCESS_CARD_PENALTY })
+            : text("score.within_limit", { size: d.hand_size, limit: HAND_SIZE_LIMIT })}
         </p>
       );
 
@@ -640,12 +645,13 @@ function Provenance({
 
 /** The eleven printed spaces, with the payout you actually reached. */
 function FleetStrip({ position }: { position: number }) {
+  const text = useText();
   return (
     <div className="flex gap-[2px] flex-wrap">
       {FLEET_TRACK_POINTS.map((pts, i) => (
         <span
           key={i}
-          title={`Space ${i} — ${pts} VP`}
+          title={text("score.space", { position: i, points: pts })}
           className="grid place-items-center rounded text-[10px] tabular-nums font-semibold"
           style={{
             width: 22,
@@ -668,6 +674,7 @@ function FleetStrip({ position }: { position: number }) {
 // then the receipt underneath for the arithmetic.
 
 function Hands({ players, narrow }: { players: Finalist[]; narrow: boolean }) {
+  const text = useText();
   const [byPoints, setByPoints] = useState(false);
   return (
     <div>
@@ -676,7 +683,7 @@ function Hands({ players, narrow }: { players: Finalist[]; narrow: boolean }) {
           onClick={() => setByPoints((v) => !v)}
           className="px-2.5 py-1 rounded-lg bg-white/8 hover:bg-white/16 text-[11px]"
         >
-          {byPoints ? "Hand order" : "Sort by points"}
+          {byPoints ? text("score.hand_order") : text("score.sort")}
         </button>
       </div>
       <div className={`grid gap-4 ${narrow ? "" : "md:grid-cols-2"}`}>
@@ -689,6 +696,7 @@ function Hands({ players, narrow }: { players: Finalist[]; narrow: boolean }) {
 }
 
 function HandPanel({ p, byPoints }: { p: Finalist; byPoints: boolean }) {
+  const text = useText();
   const lines = useMemo(() => {
     const ls = p.detail?.cards ?? p.hand.map(toBareLine);
     return byPoints
@@ -718,10 +726,10 @@ function HandPanel({ p, byPoints }: { p: Finalist; byPoints: boolean }) {
           style={{ background: seatColor(p.seat) }}
         />
         <span className="font-display font-bold text-[15px]">{p.name}</span>
-        <span className="text-[10px] uppercase tracking-[0.14em] opacity-40">House {p.house}</span>
+        <span className="text-[10px] uppercase tracking-[0.14em] opacity-40">{text("score.house", { name: p.house })}</span>
         <span className="flex-1" />
         <span className="text-[12px] tabular-nums opacity-70">
-          core <b className="text-[#e8dcd4]">{core}</b> + bonuses{" "}
+          {text("score.core")} <b className="text-[#e8dcd4]">{core}</b> + {text("score.bonuses")}{" "}
           <b className={bonus < 0 ? "text-red-400" : "text-amber-200"}>{num(bonus)}</b> ={" "}
           <b className="text-amber-200">{num(core + bonus)}</b>
         </span>
@@ -731,7 +739,7 @@ function HandPanel({ p, byPoints }: { p: Finalist; byPoints: boolean }) {
         {lines.map((line) => (
           <ScoredCard key={line.card_id} line={line} list={ids} />
         ))}
-        {lines.length === 0 && <p className="text-[12px] opacity-40 py-4">An empty hand.</p>}
+        {lines.length === 0 && <p className="text-[12px] opacity-40 py-4">{text("score.empty_hand")}</p>}
       </div>
 
       {/* The receipt: only what actually moved the number, in the card's own words. */}
@@ -743,9 +751,9 @@ function HandPanel({ p, byPoints }: { p: Finalist; byPoints: boolean }) {
           {(p.detail?.endgame_ability_points ?? 0) !== 0 && (
             <li className="flex gap-2 items-baseline text-[12px]">
               <Icon name="EndGame" size={11} style={{ color: "#c9a4e8" }} />
-              <span className="font-semibold w-[92px] shrink-0 truncate">End-game</span>
+              <span className="font-semibold w-[92px] shrink-0 truncate">{text("score.ability_label")}</span>
               <span className="flex-1 opacity-60 leading-snug">
-                points taken during the ⏰ phase
+                {text("score.ability_points")}
               </span>
               <span className="font-bold tabular-nums text-amber-200">
                 {signed(p.detail!.endgame_ability_points)}
@@ -756,8 +764,7 @@ function HandPanel({ p, byPoints }: { p: Finalist; byPoints: boolean }) {
       )}
       {silent > 0 && (
         <p className="mt-2 text-[11px] opacity-35">
-          {silent} card{silent > 1 ? "s" : ""} scored no bonus —{" "}
-          {silent > 1 ? "they were" : "it was"} worth core value alone.
+          {text("score.silent", { count: silent })}
         </p>
       )}
     </section>
@@ -776,6 +783,8 @@ function toBareLine(id: string): CardScoreLine {
 
 /** A card with its takings underneath, and its wildcard identity on top. */
 function ScoredCard({ line, list }: { line: CardScoreLine; list: string[] }) {
+  const text = useText();
+  const identity = useIdentity();
   const wildTint =
     line.wild === "gray" && line.counted_as ? caste(line.counted_as).base : "#f0a04a";
   return (
@@ -791,13 +800,13 @@ function ScoredCard({ line, list }: { line: CardScoreLine; list: string[] }) {
             color: line.wild === "gray" ? caste(line.counted_as).ink : "#2a1607",
             boxShadow: "0 1px 6px rgba(0,0,0,.6)",
           }}
-          title={`Counted as ${identity({ kind: line.wild ?? "gray", value: line.counted_as })}`}
+          title={text("score.as", { value: identity({ kind: line.wild ?? "gray", value: line.counted_as }) })}
         >
-          as {identity({ kind: line.wild ?? "gray", value: line.counted_as })}
+          {text("score.as_short", { value: identity({ kind: line.wild ?? "gray", value: line.counted_as }) })}
         </span>
       )}
       <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] tabular-nums">
-        <span className="opacity-55" title="Core value">
+        <span className="opacity-55" title={text("score.core_value")}>
           {line.core_value}
         </span>
         <span className="opacity-20">·</span>
@@ -805,7 +814,7 @@ function ScoredCard({ line, list }: { line: CardScoreLine; list: string[] }) {
           className={`font-bold ${
             line.bonus > 0 ? "text-amber-300" : line.bonus < 0 ? "text-red-400" : "opacity-25"
           }`}
-          title="End-game bonus"
+          title={text("score.endgame_bonus")}
         >
           {line.bonus === 0 ? "—" : signed(line.bonus)}
         </span>
@@ -855,27 +864,23 @@ function LedgerRow({ line }: { line: CardScoreLine }) {
 // have paid.
 
 function Wildcards({ players }: { players: Finalist[] }) {
+  const text = useText();
   const any = players.some((p) => (p.detail?.wildcards.length ?? 0) > 0);
   return (
     <div className="space-y-5">
       <p className="text-[12px] opacity-55 max-w-[74ch] leading-relaxed">
-        A <b className="text-[#b9b2ae]">Gray</b> card may count as one additional color and an{" "}
-        <b className="text-[#f0a04a]">Orange</b> card may take any character's name. The engine
-        tries every assignment and keeps the best total. Each row below varies one card while the
-        others stay at the identity they were given — so it prices exactly that one swap, and
-        identities worth the same are grouped together.
+        {text("score.wilds_help")}
       </p>
       {!any && (
         <p className="text-[13px] opacity-45">
-          Neither hand held a Gray or an Orange card. Nothing to optimise this game.
+          {text("score.no_wilds")}
         </p>
       )}
       {players.map((p) =>
         (p.detail?.wildcards ?? []).length === 0 ? (
           any && (
             <p key={p.seat} className="text-[12px] opacity-40">
-              <span style={{ color: seatColor(p.seat) }}>{p.name}</span> finished with no Gray or
-              Orange cards.
+              {text("score.no_wilds_player", { name: p.name })}
             </p>
           )
         ) : (
@@ -888,8 +893,7 @@ function Wildcards({ players }: { players: Finalist[] }) {
       )}
       {any && players.some((p) => p.detail && !p.detail.exact_search) && (
         <p className="text-[11px] opacity-40">
-          One hand held too many wildcards to try every combination, so its assignment came from a
-          hill-climb — a very good answer, not a proven best one.
+          {text("score.approximate")}
         </p>
       )}
     </div>
@@ -899,6 +903,8 @@ function Wildcards({ players }: { players: Finalist[] }) {
 function WildcardCard({ p, choice }: { p: Finalist; choice: WildcardChoice }) {
   // Options that score the same are the same decision; collapse them so the
   // interesting alternatives aren't buried under a dozen identical zeroes.
+  const text = useText();
+  const identity = useIdentity();
   const groups = useMemo(() => {
     const by = new Map<number, (string | null)[]>();
     for (const o of choice.options) {
@@ -937,22 +943,17 @@ function WildcardCard({ p, choice }: { p: Finalist; choice: WildcardChoice }) {
         <h3 className="font-display font-bold text-[16px] leading-tight">
           {cardName(choice.card_id)}{" "}
           <span className="opacity-45 font-normal text-[12px]">
-            {choice.kind === "gray" ? "counts as one extra color" : "may take any name"}
+            {choice.kind === "gray" ? text("score.extra_color") : text("score.any_name")}
           </span>
         </h3>
         <p className="mt-1 text-[13px]">
           {choice.chosen === null ? (
             <span className="opacity-60">
-              Left as printed — no identity was worth anything here.
+              {text("score.unchanged")}
             </span>
           ) : (
             <>
-              Counted as{" "}
-              <b className="text-amber-200">
-                {identity({ kind: choice.kind, value: choice.chosen })}
-              </b>
-              , worth <b className={worth > 0 ? "text-amber-200" : "opacity-60"}>{signed(worth)}</b>{" "}
-              over leaving it as printed.
+              {text("score.wild_gain", { value: identity({ kind: choice.kind, value: choice.chosen }), points: signed(worth) })}
             </>
           )}
         </p>
@@ -960,7 +961,7 @@ function WildcardCard({ p, choice }: { p: Finalist; choice: WildcardChoice }) {
         <div className="mt-2.5 space-y-1">
           {groups.map((g) => {
             const isChosen = g.values.includes(choice.chosen);
-            const label = labelFor(g.values, choice.kind);
+            const label = labelFor(g.values.map((value) => identity({ kind: choice.kind, value })), text);
             const delta = g.total - bestTotal;
             return (
               <div key={g.total} className="flex items-center gap-2 text-[11px]">
@@ -986,7 +987,7 @@ function WildcardCard({ p, choice }: { p: Finalist; choice: WildcardChoice }) {
                   {num(g.total)}
                 </span>
                 <span className="w-16 text-right tabular-nums text-[10px] opacity-45">
-                  {isChosen ? "chosen" : num(delta)}
+                  {isChosen ? text("score.chosen") : num(delta)}
                 </span>
               </div>
             );
@@ -998,20 +999,16 @@ function WildcardCard({ p, choice }: { p: Finalist; choice: WildcardChoice }) {
 }
 
 /** "Obsidian", or "Blue, Green +11 more" — the identities that score the same. */
-function labelFor(values: (string | null)[], kind: string): string {
-  const named = values
-    .filter((v): v is string => v !== null)
-    .map((v) => identity({ kind, value: v }));
-  const printed = values.some((v) => v === null) ? ["as printed"] : [];
-  const all = [...printed, ...named];
-  if (all.length <= 2) return all.join(", ");
-  return `${all.slice(0, 2).join(", ")} +${all.length - 2} more`;
+function labelFor(values: string[], text: ReturnType<typeof useText>): string {
+  if (values.length <= 2) return values.join(", ");
+  return text("score.more", { names: values.slice(0, 2).join(", "), count: values.length - 2 });
 }
 
 // ── Board ────────────────────────────────────────────────────────────────────
 // The table as it was left, with the face-down cards turned over.
 
 function FinalBoard({ view, narrow }: { view: PlayerView; narrow: boolean }) {
+  const text = useText();
   const width = narrow ? 104 : 148;
   return (
     <div className="space-y-4">
@@ -1023,7 +1020,7 @@ function FinalBoard({ view, narrow }: { view: PlayerView; narrow: boolean }) {
       </div>
       <div className="pt-2" style={{ minHeight: HEADER_H / 2 }}>
         <p className="text-[10px] uppercase tracking-[0.2em] opacity-35 mb-1.5">
-          Banished · {view.banished.length}
+          {text("score.banished", { count: view.banished.length })}
         </p>
         <div className="flex flex-wrap gap-1.5">
           {view.banished.map((id) => (
@@ -1032,7 +1029,7 @@ function FinalBoard({ view, narrow }: { view: PlayerView; narrow: boolean }) {
             </Zoomable>
           ))}
           {view.banished.length === 0 && (
-            <p className="text-[12px] opacity-40">Nothing was banished this game.</p>
+            <p className="text-[12px] opacity-40">{text("score.no_banished")}</p>
           )}
         </div>
       </div>

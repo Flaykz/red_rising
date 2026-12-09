@@ -3,6 +3,7 @@ import type { OpponentView, PlayerView, SelfView } from "../types";
 import { FLEET_TRACK_POINTS, MAX_INFLUENCE, influenceRate } from "../types";
 import { LOCATION, seatColor } from "../theme";
 import { useChanged } from "../useChanged";
+import { useText } from "../language";
 import { Icon } from "./Icons";
 import { Counter } from "./Tokens";
 
@@ -63,12 +64,13 @@ function FleetTrack({
   compact?: boolean;
 }) {
   const blue = LOCATION.Jupiter.color;
+  const text = useText();
   const box = compact ? 21 : 27;
   const gap = compact ? 2 : 3;
   const lead = Math.max(...players.map((p) => p.fleet));
 
   return (
-    <Panel tint={blue} icon={<Icon name="Jupiter" size={15} />} label="Fleet Track">
+    <Panel tint={blue} icon={<Icon name="Jupiter" size={15} />} label={text("score.row_fleet")}>
       <div className="relative" style={{ paddingTop: compact ? 13 : 15 }}>
         <div className="flex shrink-0" style={{ gap }}>
           {FLEET_TRACK_POINTS.map((pts, i) => {
@@ -89,7 +91,7 @@ function FleetTrack({
                   boxShadow: `inset 0 0 0 1px ${reached ? `${blue}55` : "rgba(255,255,255,.08)"}`,
                   color: reached ? "#dbeeff" : "rgba(255,255,255,.35)",
                 }}
-                title={`Space ${i} — ${pts} VP`}
+                title={text("score.space", { position: i, points: pts })}
               >
                 {pts}
               </span>
@@ -129,6 +131,7 @@ function FleetToken({
   sharing: Player[];
 }) {
   const c = seatColor(p.seat);
+  const text = useText();
   const size = compact ? 15 : 18;
   const moved = useChanged(p.fleet);
   // Two tokens on one space would sit on top of each other; fan them instead.
@@ -163,7 +166,7 @@ function FleetToken({
         scale: { type: "spring", stiffness: 500, damping: 15 },
         boxShadow: { duration: 0.25 },
       }}
-      title={`${p.name} — space ${p.fleet}, worth ${FLEET_TRACK_POINTS[p.fleet]} VP`}
+      title={text("board.fleet_token", { name: p.name, position: p.fleet, points: FLEET_TRACK_POINTS[p.fleet] })}
     >
       {p.name.slice(0, 1).toUpperCase()}
       {isYou && (
@@ -193,6 +196,7 @@ function Influence({
   compact?: boolean;
 }) {
   const green = LOCATION.Institute.color;
+  const text = useText();
   const counts = [
     ...players.map((p) => p.influence_on_institute),
     ...(neutral > 0 ? [neutral] : []),
@@ -207,12 +211,12 @@ function Influence({
       scores: true,
     })),
     ...(neutral > 0
-      ? [{ key: "neutral", name: "Neutral", count: neutral, color: "#7c7c7c", you: false, scores: false }]
+      ? [{ key: "neutral", name: text("board.neutral"), count: neutral, color: "#7c7c7c", you: false, scores: false }]
       : []),
   ];
 
   return (
-    <Panel tint={green} icon={<Icon name="Institute" size={15} />} label="Influence">
+    <Panel tint={green} icon={<Icon name="Institute" size={15} />} label={text("score.row_influence")}>
       <div className="flex flex-col gap-[3px]">
         {rows.map((r) => (
           <InfluenceRow
@@ -248,6 +252,7 @@ function InfluenceRow({
   green: string;
 }) {
   const moved = useChanged(count);
+  const text = useText();
   const cube = compact ? 6 : 8;
 
   return (
@@ -299,7 +304,7 @@ function InfluenceRow({
             background: rate === 4 ? `${green}3a` : "rgba(255,255,255,.06)",
             color: rate === 4 ? "#c3f0a6" : "rgba(255,255,255,.5)",
           }}
-          title={`Each token scores ${rate} VP — 4 for the most, 2 for second, 1 otherwise`}
+          title={text("board.influence_token", { points: rate })}
         >
           ×{rate}
         </motion.span>

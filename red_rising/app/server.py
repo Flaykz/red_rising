@@ -22,7 +22,7 @@ from red_rising.carddefs import CARDS_JSON
 from red_rising.engine.decisions import Answer
 from red_rising.engine.engine import PlayerSpec
 
-from .schemas import CreateGameRequest, CreateGameResponse, SeatOut
+from .schemas import CreateGameRequest, CreateGameResponse, CreateSoloGameRequest, SeatOut
 from .store import GameStore
 from .views import redact_event
 
@@ -55,8 +55,18 @@ def store() -> GameStore:
 @app.post("/api/games", response_model=CreateGameResponse)
 def create_game(req: CreateGameRequest) -> CreateGameResponse:
     specs = [PlayerSpec(name=p.name, house=p.house) for p in req.players]
+    return _create_game(specs, req.seed)
+
+
+@app.post("/api/games/solo", response_model=CreateGameResponse)
+def create_solo_game(req: CreateSoloGameRequest) -> CreateGameResponse:
+    specs = [PlayerSpec(name=req.player.name, house=req.player.house), PlayerSpec(name="Automa")]
+    return _create_game(specs, req.seed, solo=True)
+
+
+def _create_game(specs: list[PlayerSpec], seed: int | None, *, solo: bool = False) -> CreateGameResponse:
     try:
-        meta = store().create_game(specs, req.seed)
+        meta = store().create_game(specs, seed, solo=solo)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     return CreateGameResponse(

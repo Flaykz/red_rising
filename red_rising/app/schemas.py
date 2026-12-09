@@ -17,6 +17,11 @@ class CreateGameRequest(BaseModel):
     seed: int | None = None
 
 
+class CreateSoloGameRequest(BaseModel):
+    player: NewPlayer
+    seed: int | None = None
+
+
 class SeatOut(BaseModel):
     seat: str
     name: str

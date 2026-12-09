@@ -11,7 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { useCard } from "../cards";
-import { useText } from "../language";
+import { colorLabel, useLanguage, useText } from "../language";
 import { caste, casteGradient, portrait } from "../theme";
 import { Icon } from "./Icons";
 import { RichText } from "./RichText";
@@ -178,6 +178,7 @@ export function CardFull({
   onCardRef?: (id: string) => void;
 }) {
   const card = useCard(cardId);
+  const language = useLanguage();
   const text = useText();
   if (!card) return null;
   const c = caste(card.color);
@@ -237,7 +238,7 @@ export function CardFull({
           className="uppercase font-semibold opacity-75 shrink-0"
           style={{ fontSize: "0.72em", letterSpacing: "0.1em" }}
         >
-          {card.color}
+          {colorLabel(card.color, language)}
         </span>
       </div>
 

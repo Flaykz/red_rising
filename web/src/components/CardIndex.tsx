@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { allCards } from "../cards";
 import { CASTE, casteGradient, caste } from "../theme";
 import { CardFull } from "./CardZoom";
-import { useLanguage, useText } from "../language";
+import { colorLabel, useLanguage, useText } from "../language";
 
 // The whole 112-card deck, browsable. Mid-game you mostly want "what does that
 // Gold do again?" — so this filters by caste and searches names *and* ability
@@ -25,6 +25,7 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
         const hay = [
           c.name,
           c.color,
+          colorLabel(c.color, language),
           c.deploy?.text ?? "",
           c.block?.text ?? "",
           c.endgame?.text ?? "",
@@ -90,7 +91,7 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
                   key={k}
                   active={color === k}
                   onClick={() => setColor(color === k ? null : k)}
-                  label={k}
+                  label={colorLabel(k, language)}
                   swatch={k}
                 />
               ))}
@@ -126,7 +127,7 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
                               {c.name}
                             </span>
                             <span className="block text-[10px] uppercase tracking-wider opacity-55">
-                              {c.color} · {c.core_value}
+                              {colorLabel(c.color, language)} · {c.core_value}
                             </span>
                           </span>
                         </div>

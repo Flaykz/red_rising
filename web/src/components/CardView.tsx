@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { useCard } from "../cards";
+import { colorLabel, useLanguage } from "../language";
 import { caste, casteGradient, portrait } from "../theme";
 import { Icon } from "./Icons";
 import { RichText } from "./RichText";
@@ -63,6 +64,7 @@ export const CardView = memo(function CardView({
 
   const hidden = !cardId || faceDown;
   const card = useCard(hidden ? undefined : cardId);
+  const language = useLanguage();
   const c = caste(card?.color ?? "");
 
   const shell: React.CSSProperties = {
@@ -205,7 +207,7 @@ export const CardView = memo(function CardView({
             className="uppercase font-semibold leading-none self-center opacity-70 shrink-0"
             style={{ fontSize: "0.66em", letterSpacing: "0.08em" }}
           >
-            {card.color}
+            {colorLabel(card.color, language)}
           </span>
         </div>
 

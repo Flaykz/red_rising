@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from red_rising.engine.decisions import Answer
 from red_rising.engine.engine import Engine, PlayerSpec
+from red_rising.engine.solo import SOLO_SEAT, choose_solo_answer
 from red_rising.enums import House
 
 from .views import PlayerView, redact
@@ -66,6 +67,7 @@ class GameSession:
         self.engine = engine
         self._tokens = tokens
         self._names = names
+        self.solo = SOLO_SEAT in names and SOLO_SEAT not in tokens
         self._on_answer = on_answer  # persist callback(game_id, idx, answer)
         self._answer_count = 0
         self.lock = asyncio.Lock()
@@ -105,12 +107,21 @@ class GameSession:
             if pending.id != answer.decision_id:
                 raise PermissionError("stale decision")
 
-            self.engine.answer(answer)
-            idx = self._answer_count
-            self._answer_count += 1
-            self._on_answer(self.engine.state.game_id, idx, answer)
+            self._apply(answer)
+            self.advance_solo()
             self.version += 1
             self._notify()
+
+    def _apply(self, answer: Answer) -> None:
+        self.engine.answer(answer)
+        self._on_answer(self.engine.state.game_id, self._answer_count, answer)
+        self._answer_count += 1
+
+    def advance_solo(self) -> None:
+        if not self.solo:
+            return
+        while (pending := self.engine.pending) is not None and pending.seat == SOLO_SEAT:
+            self._apply(choose_solo_answer(self.engine, pending))
 
     async def undo(self, undo_last) -> bool:
         """Roll the game back one answer. `undo_last` rebuilds and returns a fresh
@@ -146,7 +157,11 @@ class GameStore:
 
     # -- creation --
 
-    def create_game(self, specs: list[PlayerSpec], seed: int | None = None) -> GameMeta:
+    def create_game(
+        self, specs: list[PlayerSpec], seed: int | None = None, *, solo: bool = False
+    ) -> GameMeta:
+        if solo and len(specs) != 2:
+            raise ValueError("solo requires one human and one opponent")
         game_id = secrets.token_urlsafe(9)
         if seed is None:
             seed = secrets.randbelow(2**31)
@@ -154,6 +169,8 @@ class GameStore:
 
         # Seat i is p{i}, keyed to the spec order (engine rotates play order, not ids).
         tokens = {f"p{i}": secrets.token_urlsafe(16) for i in range(len(specs))}
+        if solo:
+            del tokens[SOLO_SEAT]
         names = {f"p{i}": spec.name for i, spec in enumerate(specs)}
 
         specs_json = json.dumps(
@@ -166,12 +183,13 @@ class GameStore:
         self._db.commit()
 
         session = GameSession(engine, tokens, names, self._persist_answer)
+        session.advance_solo()
         self._sessions[game_id] = session
         return GameMeta(
             game_id=game_id,
             seats=[
-                SeatInfo(seat=f"p{i}", name=s.name, token=tokens[f"p{i}"])
-                for i, s in enumerate(specs)
+                SeatInfo(seat=seat, name=names[seat], token=token)
+                for seat, token in tokens.items()
             ],
         )
 
@@ -187,6 +205,7 @@ class GameStore:
         engine, n = self._build_engine(game_id, seed, specs)
         session = GameSession(engine, tokens, names, self._persist_answer)
         session._answer_count = n
+        session.advance_solo()
         self._sessions[game_id] = session
         return session
 
@@ -201,15 +220,21 @@ class GameStore:
         def do_undo():
             if meta is None:
                 return None
-            seed, specs, _, _ = meta
+            seed, specs, tokens, names = meta
             last = self._db.execute(
                 "SELECT MAX(idx) FROM answers WHERE game_id = ?", (game_id,)
             ).fetchone()[0]
             if last is None:
                 return None
-            self._db.execute("DELETE FROM answers WHERE game_id = ? AND idx = ?", (game_id, last))
+            engine, count = self._build_engine(game_id, seed, specs, limit=last)
+            if SOLO_SEAT in names and SOLO_SEAT not in tokens:
+                while engine.pending is not None and engine.pending.seat == SOLO_SEAT:
+                    if count == 0:
+                        return None
+                    engine, count = self._build_engine(game_id, seed, specs, limit=count - 1)
+            self._db.execute("DELETE FROM answers WHERE game_id = ? AND idx >= ?", (game_id, count))
             self._db.commit()
-            return self._build_engine(game_id, seed, specs)
+            return engine, count
 
         return do_undo
 

@@ -24,25 +24,32 @@ export function Lobby() {
   const [partner, setPartner] = useState("");
   const [created, setCreated] = useState<CreateResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showIndex, setShowIndex] = useState(false);
 
-  const create = async () => {
+  const create = async (solo: boolean) => {
     setBusy(true);
+    setFailed(false);
     try {
-      const res = await fetch("/api/games", {
+      const player = { name: you || text("lobby.you") };
+      const res = await fetch(solo ? "/api/games/solo" : "/api/games", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          players: [
-            { name: you || text("lobby.you") },
-            { name: partner || text("lobby.partner") },
-          ],
-        }),
+        body: JSON.stringify(solo
+          ? { player }
+          : { players: [player, { name: partner || text("lobby.partner") }] }),
       });
+      if (!res.ok) throw new Error("Game creation failed");
       const data: CreateResponse = await res.json();
       saveCreds({ gameId: data.game_id, seat: "p0", token: data.seats[0].token });
+      if (solo) {
+        location.assign(`/g/${data.game_id}`);
+        return;
+      }
       setCreated(data);
+    } catch {
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -110,7 +117,7 @@ export function Lobby() {
             <motion.button
               whileHover={{ y: -1 }}
               whileTap={{ scale: 0.98 }}
-              onClick={create}
+              onClick={() => create(false)}
               disabled={busy}
               className="w-full px-4 py-2.5 rounded-lg font-semibold text-black disabled:opacity-50 transition"
               style={{
@@ -120,6 +127,15 @@ export function Lobby() {
             >
               {busy ? text("lobby.shuffling_progress") : text("lobby.deal_a_new_game")}
             </motion.button>
+            <button
+              type="button"
+              onClick={() => create(true)}
+              disabled={busy}
+              className="w-full px-4 py-2.5 rounded-lg border border-white/20 hover:bg-white/10 disabled:opacity-50"
+            >
+              {text("lobby.play_solo")}
+            </button>
+            {failed && <p role="alert" className="text-sm text-red-300">{text("lobby.creation_failed")}</p>}
           </div>
         </>
       )}

@@ -56,6 +56,13 @@ export function useLanguage() {
   return useContext(LanguageContext).language;
 }
 
+export function colorLabel(color: string, language: Language): string {
+  const key = `color.${color}` as MessageKey;
+  if (!Object.hasOwn(en, key)) return color;
+  const catalog: Catalog = catalogs[language];
+  return catalog[key] ?? en[key];
+}
+
 export function LanguagePicker() {
   const { language, setLanguage } = useContext(LanguageContext);
   const text = useText();
