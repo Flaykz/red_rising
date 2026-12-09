@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from "framer-motion";
 import type { OpponentView, PlayerView, SelfView } from "../types";
-import { FLEET_TRACK_POINTS, MAX_INFLUENCE, influenceRate } from "../types";
+import { END_THRESHOLD, FLEET_TRACK_POINTS, MAX_INFLUENCE, influenceRate } from "../types";
 import { LOCATION, seatColor } from "../theme";
 import { useChanged } from "../useChanged";
 import { useText } from "../language";
 import { Icon } from "./Icons";
-import { Counter } from "./Tokens";
+import { Counter, EndProgress } from "./Tokens";
 
 // The Fleet Track and the Institute's influence are the two things in this game
 // that only mean anything *relative to your opponent*. On the physical board they
@@ -75,10 +75,11 @@ function FleetTrack({
         <div className="flex shrink-0" style={{ gap }}>
           {FLEET_TRACK_POINTS.map((pts, i) => {
             const reached = i <= lead;
+            const milestone = i === END_THRESHOLD;
             return (
               <span
                 key={i}
-                className="grid place-items-center rounded-[3px] tabular-nums font-semibold"
+                className="relative grid place-items-center rounded-[3px] tabular-nums font-semibold"
                 style={{
                   // The token is positioned by arithmetic on this width, so the
                   // space must not shrink under flex pressure or the marker
@@ -87,9 +88,9 @@ function FleetTrack({
                   width: box,
                   height: compact ? 17 : 20,
                   fontSize: compact ? 8.5 : 10,
-                  background: reached ? `${blue}2b` : "rgba(255,255,255,.045)",
-                  boxShadow: `inset 0 0 0 1px ${reached ? `${blue}55` : "rgba(255,255,255,.08)"}`,
-                  color: reached ? "#dbeeff" : "rgba(255,255,255,.35)",
+                  background: milestone ? (reached ? "#5a431b" : "#342716") : reached ? `${blue}2b` : "rgba(255,255,255,.045)",
+                  boxShadow: `inset 0 0 0 1px ${milestone ? "#dcb057" : reached ? `${blue}55` : "rgba(255,255,255,.08)"}`,
+                  color: milestone ? "#ffdfa0" : reached ? "#dbeeff" : "rgba(255,255,255,.35)",
                 }}
                 title={text("score.space", { position: i, points: pts })}
               >
@@ -97,6 +98,13 @@ function FleetTrack({
               </span>
             );
           })}
+        </div>
+        <div
+          className="mt-1 whitespace-nowrap text-center text-[9px] leading-none font-semibold text-amber-300"
+          style={{ width: box, marginLeft: END_THRESHOLD * (box + gap) }}
+          title={text("board.end_conditions", { threshold: END_THRESHOLD })}
+        >
+          {text("board.fleet_milestone", { threshold: END_THRESHOLD })}
         </div>
 
         {players.map((p) => (
@@ -269,7 +277,7 @@ function InfluenceRow({
           cubes on the real board compares by how long the row is. The track
           keeps a fixed width so gaining one does not shove the panel sideways. */}
       <span
-        className="flex gap-[2.5px] items-center shrink-0"
+        className="relative flex gap-[2.5px] items-center shrink-0"
         style={{ width: MAX_INFLUENCE * (cube + 2.5) }}
       >
         <AnimatePresence initial={false}>
@@ -293,10 +301,19 @@ function InfluenceRow({
             />
           ))}
         </AnimatePresence>
+        {scores && (
+          <span
+            aria-hidden="true"
+            className="absolute pointer-events-none rounded-[2px] ring-1 ring-amber-300/75"
+            style={{ left: (END_THRESHOLD - 1) * (cube + 2.5), width: cube, height: cube }}
+          />
+        )}
         {count === 0 && <span className="text-[9px] opacity-25">—</span>}
       </span>
       {scores && (
-        <motion.span
+        <>
+          <span className="text-[10px]"><EndProgress value={count} /></span>
+          <motion.span
           className="text-[9px] tabular-nums shrink-0 rounded px-1 py-[1px] font-bold"
           animate={{ scale: moved ? 1.15 : 1 }}
           transition={{ type: "spring", stiffness: 500, damping: 14 }}
@@ -307,7 +324,8 @@ function InfluenceRow({
           title={text("board.influence_token", { points: rate })}
         >
           ×{rate}
-        </motion.span>
+          </motion.span>
+        </>
       )}
       <span className="text-[10px] tabular-nums opacity-65 w-6 text-right shrink-0">
         {scores ? <Counter value={count * rate} /> : count}

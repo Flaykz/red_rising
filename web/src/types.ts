@@ -168,6 +168,7 @@ export function scoreTotal(s: ScoreBreakdown): number {
 export const FLEET_TRACK_POINTS = [0, 1, 3, 6, 10, 15, 21, 28, 34, 39, 43];
 export const MAX_FLEET = 10;
 export const MAX_INFLUENCE = 10;
+export const END_THRESHOLD = 7; // Mirrors red_rising/enums.py.
 // Mirrors the scoring constants in `red_rising/enums.py`. The end-game screen
 // explains each rule in words, and hard-coded numbers in that prose are exactly
 // the thing that goes stale.

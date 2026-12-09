@@ -1,9 +1,22 @@
 import { motion } from "framer-motion";
+import { useId } from "react";
 import type { Option, PendingDecision, WaitingOn } from "../types";
 import { useCard } from "../cards";
 import { caste, LOCATION, LOCATION_LABEL, portrait } from "../theme";
 import { Icon, LOCATION_ICON } from "./Icons";
 import { useText } from "../language";
+
+const ACTIONS = {
+  lead: { label: "turn.lead", detail: "turn.lead_detail", icon: "Deploy" },
+  scout: { label: "turn.scout", detail: "turn.scout_detail", icon: "Deck" },
+} as const;
+
+const TURN_PROMPTS = {
+  deploy: "turn.deploy_card",
+  deploy_to: "turn.deploy_to",
+  complete: "turn.complete_lead",
+  scout_to: "turn.scout_to",
+} as const;
 
 // Every decision in the game is answerable from here, whatever else the board
 // offers. Options that name a card or a location get shown as that thing —
@@ -21,12 +34,16 @@ export function DecisionBar({
   sending?: boolean;
 }) {
   const text = useText();
+  if (pending?.kind === "action") {
+    return <TurnActions key={pending.id} options={pending.options} onAnswer={onAnswer} sending={sending} />;
+  }
   // Deliberately not an AnimatePresence swap: `mode="wait"` holds the outgoing
   // prompt on screen until its exit finishes, and a stalled exit means the next
   // decision never mounts — the board lights up but the bar still asks the last
   // question. Keying the inner block on the decision id replays the entrance
   // without ever gating the new prompt on the old one leaving.
   if (pending) {
+    const prompt = TURN_PROMPTS[pending.kind as keyof typeof TURN_PROMPTS];
     return (
       <div
         className="shrink-0 border-t border-amber-400/45 bg-gradient-to-t from-[#1a0d10] to-[#12080b]/95 backdrop-blur px-3 sm:px-4 py-2.5"
@@ -41,7 +58,7 @@ export function DecisionBar({
           <div className="flex items-baseline gap-2 mb-2">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-300 pulse-ring shrink-0" />
             <span className="font-display text-[13px] font-bold tracking-wide text-amber-200">
-              {pending.prompt}
+              {prompt ? text(prompt) : pending.prompt}
             </span>
             {sending && <span className="text-[11px] opacity-50">{text("decisionBar.sending_progress")}</span>}
             {pending.max_choices > 1 && (
@@ -89,12 +106,71 @@ export function DecisionBar({
         <span className="opacity-70">
           {text("decisionBar.waiting_for")} <span className="font-semibold text-amber-200/90">{waiting.name}</span>
         </span>
-        <span className="opacity-40 text-xs truncate">{waiting.prompt}</span>
+        <span className="opacity-40 text-xs truncate">
+          {waiting.prompt === "Choose your action" ? text("turn.choose_action") : waiting.prompt}
+        </span>
       </motion.div>
     );
   }
 
   return null;
+}
+
+function TurnActions({
+  options,
+  onAnswer,
+  sending,
+}: {
+  options: Option[];
+  onAnswer: (tokens: string[]) => void;
+  sending?: boolean;
+}) {
+  const headingId = useId();
+  const text = useText();
+  return (
+    <section
+      aria-labelledby={headingId}
+      aria-busy={sending}
+      className="relative z-10 shrink-0 border-y border-amber-300/30 bg-[#1a1014] px-3 py-2 sm:px-5 sm:py-3"
+    >
+      <div className="mx-auto max-w-3xl">
+        <h2 id={headingId} className="mb-1.5 flex items-center gap-2 font-display text-sm font-bold text-amber-100 sm:text-base">
+          <span className="size-1.5 shrink-0 rounded-full bg-amber-300" aria-hidden="true" />
+          {text("turn.your_choice")}
+        </h2>
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          {options.map((option) => {
+            const action = option.tag === "lead" || option.tag === "scout" ? ACTIONS[option.tag] : null;
+            return (
+              <button
+                key={option.token}
+                type="button"
+                disabled={sending}
+                onClick={() => onAnswer([option.token])}
+                className="turn-choice-button flex min-w-0 items-start gap-2 rounded-lg border border-amber-300/50 bg-[#26191d] px-2.5 py-2 text-left text-[#f4ece7] transition-colors hover:border-amber-200 hover:bg-[#36232a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 disabled:opacity-50 sm:gap-3 sm:px-4"
+              >
+                {action && (
+                  <span className="mt-0.5 shrink-0 text-amber-300" aria-hidden="true">
+                    <Icon name={action.icon} size={18} />
+                  </span>
+                )}
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold sm:text-base">
+                    {action ? text(action.label) : option.label}
+                  </span>
+                  {action && (
+                    <span className="mt-0.5 block text-xs leading-snug text-[#d7c6c9]">
+                      {text(action.detail)}
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 // Declining is not one of the game's choices, so it does not take a caste tint —
@@ -123,6 +199,7 @@ function DeclineButton({ i, onClick }: { i: number; onClick: () => void }) {
 
 function OptionButton({ o, i, onClick }: { o: Option; i: number; onClick: () => void }) {
   const card = useCard(o.card_id);
+  const text = useText();
   const locMeta = o.location ? LOCATION[o.location] : undefined;
   const tint = card ? caste(card.color).base : (locMeta?.color ?? "#e8bc55");
 
@@ -140,10 +217,12 @@ function OptionButton({ o, i, onClick }: { o: Option; i: number; onClick: () => 
   ) : o.location ? (
     <>
       <Icon name={LOCATION_ICON[o.location] ?? "Deck"} size={15} style={{ color: tint }} />
-      <span className="font-semibold">{LOCATION_LABEL[o.location] ?? o.location}</span>
+      <span className="font-semibold">
+        {o.location === "Institute" ? text("board.institute") : LOCATION_LABEL[o.location] ?? o.location}
+      </span>
     </>
   ) : (
-    <span className="font-semibold capitalize">{o.label}</span>
+    <span className="font-semibold capitalize">{o.tag === "deck" && o.label === "Gain top of deck (roll die)" ? text("turn.gain_deck") : o.label}</span>
   );
 
   return (

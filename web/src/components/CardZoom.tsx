@@ -3,6 +3,8 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,12 +18,18 @@ import { caste, casteGradient, portrait } from "../theme";
 import { Icon } from "./Icons";
 import { RichText } from "./RichText";
 
-// Reading a card is the thing you do most, so it gets two speeds: hover a card
-// and a full-size copy pops out beside it (no click, no commitment), or open the
-// inspector to read it properly and arrow through whatever list it came from.
+// Hover temporarily expands a card above the board. The inspector stays open
+// independently and supports navigation through the originating list.
+interface HoverCard {
+  id: string;
+  sourceId: string;
+  rect: DOMRect;
+}
+
 interface ZoomApi {
-  peek: (cardId: string, from: DOMRect) => void;
+  peek: (cardId: string, sourceId: string, source: HTMLElement) => void;
   endPeek: () => void;
+  expandedSource: string | null;
   inspect: (cardId: string, list?: string[]) => void;
   /** True while the inspector is open. It owns Escape and the arrow keys then,
       so any surface underneath must stand down or one keystroke does two jobs. */
@@ -39,7 +47,7 @@ const PEEK_DELAY = 260;
 const PEEK_W = 250;
 
 export function CardZoomProvider({ children }: { children: ReactNode }) {
-  const [peeked, setPeeked] = useState<{ id: string; rect: DOMRect } | null>(null);
+  const [peeked, setPeeked] = useState<HoverCard | null>(null);
   const [modal, setModal] = useState<{ id: string; list: string[]; trail: string[] } | null>(null);
   const timer = useRef<number | null>(null);
 
@@ -49,10 +57,27 @@ export function CardZoomProvider({ children }: { children: ReactNode }) {
     setPeeked(null);
   }, []);
 
-  const peek = useCallback((cardId: string, from: DOMRect) => {
+  const peek = useCallback((cardId: string, sourceId: string, source: HTMLElement) => {
     if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPeeked({ id: cardId, rect: from }), PEEK_DELAY);
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      if (source.isConnected) {
+        setPeeked({ id: cardId, sourceId, rect: source.getBoundingClientRect() });
+      }
+    }, PEEK_DELAY);
   }, []);
+
+  useEffect(() => {
+    window.addEventListener("scroll", endPeek, true);
+    window.addEventListener("resize", endPeek);
+    window.addEventListener("blur", endPeek);
+    return () => {
+      window.removeEventListener("scroll", endPeek, true);
+      window.removeEventListener("resize", endPeek);
+      window.removeEventListener("blur", endPeek);
+      if (timer.current) window.clearTimeout(timer.current);
+    };
+  }, [endPeek]);
 
   const inspect = useCallback(
     (cardId: string, list?: string[]) => {
@@ -63,8 +88,8 @@ export function CardZoomProvider({ children }: { children: ReactNode }) {
   );
 
   const api = useMemo(
-    () => ({ peek, endPeek, inspect, inspecting: modal !== null }),
-    [peek, endPeek, inspect, modal],
+    () => ({ peek, endPeek, inspect, inspecting: modal !== null, expandedSource: peeked?.sourceId ?? null }),
+    [peek, endPeek, inspect, modal, peeked],
   );
 
   return (
@@ -107,18 +132,16 @@ export function Zoomable({
   disabled?: boolean;
   className?: string;
 }) {
-  const { peek, endPeek, inspect } = useCardZoom();
-  const ref = useRef<HTMLDivElement>(null);
+  const { peek, endPeek, inspect, expandedSource, inspecting } = useCardZoom();
+  const sourceId = useId();
   if (!cardId) return <div className={className}>{children}</div>;
 
-  const rect = () => ref.current?.getBoundingClientRect();
   return (
     <div
-      ref={ref}
       className={className}
-      onMouseEnter={() => {
-        const r = rect();
-        if (r) peek(cardId, r);
+      style={expandedSource === sourceId ? { opacity: 0 } : undefined}
+      onMouseEnter={(event) => {
+        if (!inspecting) peek(cardId, sourceId, event.currentTarget);
       }}
       onMouseLeave={endPeek}
       onClick={disabled ? undefined : () => inspect(cardId, list)}
@@ -132,37 +155,43 @@ export function Zoomable({
   );
 }
 
-// The hover copy, placed beside its source card and flipped to stay on screen.
-function PeekLayer({ peeked }: { peeked: { id: string; rect: DOMRect } | null }) {
-  if (typeof document === "undefined") return null;
-  return createPortal(
-    <AnimatePresence>
-      {peeked && <Peek key={peeked.id + peeked.rect.top} id={peeked.id} rect={peeked.rect} />}
-    </AnimatePresence>,
-    document.body,
-  );
+// A portal escapes the board's overflow without moving its cards.
+function PeekLayer({ peeked }: { peeked: HoverCard | null }) {
+  if (!peeked) return null;
+  return createPortal(<Peek key={peeked.sourceId} {...peeked} />, document.body);
 }
 
-function Peek({ id, rect }: { id: string; rect: DOMRect }) {
-  const h = PEEK_W * 1.4;
-  const pad = 12;
-  // Prefer the right; fall back left, then clamp into the viewport.
-  let left = rect.right + pad;
-  if (left + PEEK_W > window.innerWidth - 8) left = rect.left - PEEK_W - pad;
-  if (left < 8) left = Math.min(Math.max(8, rect.left), window.innerWidth - PEEK_W - 8);
-  const top = Math.min(Math.max(8, rect.top + rect.height / 2 - h / 2), window.innerHeight - h - 8);
+function Peek({ id, rect }: HoverCard) {
+  const width = Math.min(window.innerWidth - 16, Math.max(PEEK_W, rect.width + 24));
+  const card = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    setHeight(card.current?.offsetHeight ?? 0);
+  }, [width]);
+  const left = Math.max(8, Math.min(rect.left + (rect.width - width) / 2, window.innerWidth - width - 8));
+  const top = Math.max(8, Math.min(rect.top + (rect.height - height) / 2, window.innerHeight - height - 8));
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.1 } }}
-      transition={{ type: "spring", stiffness: 480, damping: 32 }}
+    <div
+      aria-hidden="true"
+      inert
       className="fixed z-[80] pointer-events-none"
-      style={{ left, top, filter: "drop-shadow(0 1.5rem 2.5rem rgba(0,0,0,.75))" }}
+      style={{ left, top, visibility: height ? undefined : "hidden" }}
     >
-      <CardFull cardId={id} width={PEEK_W} />
-    </motion.div>
+      <motion.div
+        key={height === 0 ? "measure" : "expand"}
+        ref={card}
+        initial={height ? {
+          x: rect.left - left, y: rect.top - top,
+          scaleX: rect.width / width, scaleY: rect.height / height,
+        } : false}
+        animate={{ x: 0, y: 0, scaleX: 1, scaleY: 1 }}
+        transition={{ type: "spring", stiffness: 480, damping: 36 }}
+        style={{ originX: 0, originY: 0, filter: "drop-shadow(0 1.5rem 2.5rem rgba(0,0,0,.75))" }}
+      >
+        <CardFull cardId={id} width={width} />
+      </motion.div>
+    </div>
   );
 }
 

@@ -124,6 +124,15 @@ export function Game({ creds }: { creds: Creds }) {
 
   const yourTurn = !replay && !!live?.pending;
   const hand = view.you.hand;
+  const choosingAction = live?.pending?.kind === "action";
+  const decisionBar = !replay && !view.finished && (
+    <DecisionBar
+      pending={live?.pending ?? null}
+      waiting={live?.waiting_on ?? null}
+      onAnswer={answer}
+      sending={awaitingServer}
+    />
+  );
 
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden">
@@ -211,6 +220,7 @@ export function Game({ creds }: { creds: Creds }) {
               same way — then the locations themselves. */}
           <BoardTracks view={view} compact={narrowPanels} />
           <Board locations={view.locations} locTokens={locTokens} onSelect={(t) => answer([t])} />
+          {choosingAction && decisionBar}
 
           {/* Your side of the table */}
           <div className="flex-[2] min-h-[186px] flex flex-col border-t border-white/10 bg-black/30 backdrop-blur-sm">
@@ -233,18 +243,7 @@ export function Game({ creds }: { creds: Creds }) {
 
           {/* A finished game takes the screen for its own reckoning, then folds
               down to a one-line result so the live table stays inspectable. */}
-          {view.finished ? (
-            <Reckoning view={view} />
-          ) : (
-            !replay && (
-              <DecisionBar
-                pending={live?.pending ?? null}
-                waiting={live?.waiting_on ?? null}
-                onAnswer={answer}
-                sending={awaitingServer}
-              />
-            )
-          )}
+          {view.finished ? <Reckoning view={view} /> : !choosingAction && decisionBar}
         </div>
 
         <AnimatePresence initial={false}>
@@ -383,7 +382,7 @@ function Hand({
   return (
     <div
       ref={ref}
-      className="flex-1 min-h-0 flex gap-2 overflow-x-auto overflow-y-hidden thin-scroll px-3 sm:px-4 pt-3 pb-2 items-center"
+      className="flex-1 min-h-0 flex justify-center-safe gap-2 overflow-x-auto overflow-y-hidden thin-scroll px-3 sm:px-4 pt-3 pb-2 items-center"
     >
       <AnimatePresence initial={false}>
         {hand.map((id, i) => {
@@ -408,7 +407,7 @@ function Hand({
               }}
               exit={{ opacity: 0, y: -60, scale: 0.8, transition: { duration: 0.25 } }}
               transition={{ type: "spring", stiffness: 340, damping: 30, delay: i * 0.03 }}
-              className="origin-bottom"
+              className="shrink-0 origin-bottom"
             >
               <Zoomable cardId={id} list={hand} disabled={playable && yourTurn}>
                 <CardView

@@ -145,6 +145,25 @@ body::before {
   animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+.turn-choice-button {
+  box-shadow: inset 0 0 24px rgba(248, 190, 92, 0.08);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turn-choice-button:not(:disabled) {
+    animation: turn-choice-glow 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes turn-choice-glow {
+  0%, 100% {
+    box-shadow: inset 0 0 24px rgba(248, 190, 92, 0.08), 0 0 0 rgba(248, 190, 92, 0);
+  }
+  50% {
+    box-shadow: inset 0 0 32px rgba(248, 190, 92, 0.24), 0 0 18px rgba(248, 190, 92, 0.26);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

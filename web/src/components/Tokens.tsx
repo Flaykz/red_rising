@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useSpring, useTransform } from "framer-motion";
+import { useText } from "../language";
+import { END_THRESHOLD } from "../types";
 
 // A number that rolls to its new value and flashes gold when it climbs — the
 // digital stand-in for a token actually sliding across the board.
@@ -30,7 +32,21 @@ export function Counter({ value, className }: { value: number; className?: strin
   );
 }
 
-/** A resource readout: icon, count, and a tooltip saying what it is worth. */
+export function EndProgress({ value }: { value: number }) {
+  const text = useText();
+  const reached = value >= END_THRESHOLD;
+  return (
+    <span
+      className={`shrink-0 whitespace-nowrap font-semibold tabular-nums ${reached ? "text-amber-300" : "text-white/80"}`}
+      title={text(reached ? "board.threshold_reached" : "board.threshold_progress", { value, threshold: END_THRESHOLD })}
+    >
+      <Counter value={value} /><span className="opacity-70">/{END_THRESHOLD}</span>
+      {reached && <span className="ml-0.5" aria-hidden="true">✓</span>}
+    </span>
+  );
+}
+
+/** A resource readout with its end-game threshold. */
 export function Pip({
   icon,
   tint,
@@ -51,7 +67,7 @@ export function Pip({
       style={{ background: `${tint}18`, boxShadow: `inset 0 0 0 1px ${tint}33` }}
     >
       <span style={{ color: tint, display: "grid", placeItems: "center" }}>{icon}</span>
-      <Counter value={value} className="font-semibold text-[13px]" />
+      <span className="text-[13px]"><EndProgress value={value} /></span>
       {suffix && <span className="text-[10px] opacity-50">{suffix}</span>}
     </span>
   );

@@ -262,7 +262,7 @@ export function Reckoning({ view }: { view: PlayerView }) {
               />
               <span className="font-display font-bold text-[15px]">{p.name}</span>
               {p.seat === view.you.seat && (
-                <span className="text-[9px] uppercase tracking-wider text-amber-300/70">{text("score.self")}</span>
+                <span className="text-[9px] uppercase tracking-wider text-amber-300/70">{text("player.self")}</span>
               )}
               {view.winners.includes(p.seat) && <span title={text("score.winner")}>👑</span>}
               <span className="font-display text-3xl font-black text-amber-200 tabular-nums leading-none">
@@ -726,7 +726,7 @@ function HandPanel({ p, byPoints }: { p: Finalist; byPoints: boolean }) {
           style={{ background: seatColor(p.seat) }}
         />
         <span className="font-display font-bold text-[15px]">{p.name}</span>
-        <span className="text-[10px] uppercase tracking-[0.14em] opacity-40">{text("score.house", { name: p.house })}</span>
+        <span className="text-[10px] uppercase tracking-[0.14em] opacity-40">{text("player.house", { name: p.house })}</span>
         <span className="flex-1" />
         <span className="text-[12px] tabular-nums opacity-70">
           {text("score.core")} <b className="text-[#e8dcd4]">{core}</b> + {text("score.bonuses")}{" "}

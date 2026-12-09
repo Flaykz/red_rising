@@ -1,5 +1,7 @@
 import { motion } from "framer-motion";
 import type { OpponentView, SelfView } from "../types";
+import { HELIUM_POINTS, SOVEREIGN_POINTS } from "../types";
+import { useText } from "../language";
 import { LOCATION } from "../theme";
 import { seatColor } from "../theme";
 import { Counter, HeliumIcon, Pip, SovereignIcon } from "./Tokens";
@@ -23,6 +25,8 @@ export function PlayerPanel({
   handCount: number;
   compact?: boolean;
 }) {
+  const text = useText();
+  const turnLabel = isSelf ? text("player.your_turn") : text("player.current_turn", { name: p.name });
   return (
     <motion.div
       layout
@@ -38,11 +42,13 @@ export function PlayerPanel({
         <span
           className={`w-2 h-2 rounded-full shrink-0 ${isCurrent ? "pulse-ring" : ""}`}
           style={{ background: seatColor(p.seat), opacity: isCurrent ? 1 : 0.55 }}
-          title={isCurrent ? "Their turn" : p.name}
+          title={isCurrent ? turnLabel : p.name}
         />
         <span className="font-display font-bold text-[15px] leading-none">{p.name}</span>
-        <span className="text-[10px] uppercase tracking-[0.14em] opacity-45">House {p.house}</span>
-        {isSelf && <span className="text-[10px] uppercase tracking-wider text-amber-300/70">you</span>}
+        <span className="text-[10px] uppercase tracking-[0.14em] opacity-45">
+          {text("player.house", { name: p.house })}
+        </span>
+        {isSelf && <span className="text-[10px] uppercase tracking-wider text-amber-300/70">{text("player.self")}</span>}
         {p.has_sovereign && (
           <motion.span
             initial={{ scale: 0, rotate: -30 }}
@@ -54,10 +60,10 @@ export function PlayerPanel({
               background: `radial-gradient(circle at 30% 25%, ${LOCATION.Luna.color}, #b57f0d)`,
               boxShadow: "0 0 12px rgba(255,182,26,.45)",
             }}
-            title="Holds the Sovereign token — 10 VP"
+            title={text("score.held", { points: SOVEREIGN_POINTS })}
           >
             <SovereignIcon size={11} />
-            Sovereign
+            {text("player.sovereign")}
           </motion.span>
         )}
       </div>
@@ -67,12 +73,12 @@ export function PlayerPanel({
           icon={<HeliumIcon />}
           tint={LOCATION.Mars.color}
           value={p.helium}
-          title={`${p.helium} Helium — 3 VP each`}
+          title={text("player.helium", { count: p.helium, points: HELIUM_POINTS })}
           suffix="He"
         />
         <span
           className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 leading-none bg-white/5"
-          title={`${handCount} cards in hand`}
+          title={text("player.hand_count", { count: handCount })}
         >
           <span className="opacity-60 text-[12px]">🂠</span>
           <Counter value={handCount} className="font-semibold text-[13px]" />
