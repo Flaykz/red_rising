@@ -4,6 +4,7 @@ import { allCards } from "../cards";
 import { saveCreds } from "../store";
 import { casteGradient, portrait } from "../theme";
 import { CardIndex } from "./CardIndex";
+import { LanguagePicker, useText } from "../language";
 
 interface SeatOut {
   seat: string;
@@ -18,6 +19,7 @@ interface CreateResponse {
 // Create a 2-player game. The creator takes seat p0 and gets a link to send the
 // partner (seat p1). No accounts: the link's token is the credential.
 export function Lobby() {
+  const text = useText();
   const [you, setYou] = useState("");
   const [partner, setPartner] = useState("");
   const [created, setCreated] = useState<CreateResponse | null>(null);
@@ -32,7 +34,10 @@ export function Lobby() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          players: [{ name: you || "You" }, { name: partner || "Partner" }],
+          players: [
+            { name: you || text("lobby.you") },
+            { name: partner || text("lobby.partner") },
+          ],
         }),
       });
       const data: CreateResponse = await res.json();
@@ -58,10 +63,11 @@ export function Lobby() {
     <Shell onBrowse={() => setShowIndex(true)}>
       {created ? (
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-          <h2 className="font-display text-2xl font-bold mb-1">The table is set</h2>
+          <h2 className="font-display text-2xl font-bold mb-1">
+            {text("lobby.the_table_is_set")}
+          </h2>
           <p className="opacity-60 text-sm mb-5">
-            Send this private link to {p1!.name}. It is their seat and their credential — anyone
-            holding it can play as them.
+            {text("lobby.send_this_private_link_to_anyone", { name: p1!.name })}
           </p>
           <div className="flex gap-2 mb-5">
             <input
@@ -74,7 +80,7 @@ export function Lobby() {
               onClick={copy}
               className="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm shrink-0 transition"
             >
-              {copied ? "Copied ✓" : "Copy"}
+              {copied ? text("lobby.copied") : text("lobby.copy")}
             </button>
           </div>
           <a
@@ -85,22 +91,21 @@ export function Lobby() {
               boxShadow: "0 6px 18px rgba(232,188,85,.3)",
             }}
           >
-            Take your seat →
+            {text("lobby.take_your_seat")}
           </a>
         </motion.div>
       ) : (
         <>
           <p className="opacity-55 text-sm mb-6 leading-relaxed">
-            A two-player table. Deal 112 characters of the Society across Jupiter, Mars, Luna and
-            the Institute, and see who reads the board better.
+            {text("lobby.a_two_player_table_deal_112")}
           </p>
           <div className="space-y-3">
-            <Field label="Your name" value={you} onChange={setYou} placeholder="You" />
+            <Field label={text("lobby.your_name")} value={you} onChange={setYou} placeholder={text("lobby.you")} />
             <Field
-              label="Partner's name"
+              label={text("lobby.partner_s_name")}
               value={partner}
               onChange={setPartner}
-              placeholder="Partner"
+              placeholder={text("lobby.partner")}
             />
             <motion.button
               whileHover={{ y: -1 }}
@@ -113,7 +118,7 @@ export function Lobby() {
                 boxShadow: "0 6px 18px rgba(232,188,85,.28)",
               }}
             >
-              {busy ? "Shuffling…" : "Deal a new game"}
+              {busy ? text("lobby.shuffling_progress") : text("lobby.deal_a_new_game")}
             </motion.button>
           </div>
         </>
@@ -148,10 +153,12 @@ function Field({
 }
 
 function Shell({ children, onBrowse }: { children: React.ReactNode; onBrowse: () => void }) {
+  const text = useText();
   return (
     <div className="min-h-[100dvh] grid place-items-center px-4 py-10 relative overflow-hidden">
       <CardFan />
       <div className="relative w-full max-w-md">
+        <div className="mb-3 flex justify-end"><LanguagePicker /></div>
         <h1
           className="font-display text-center text-[13vw] sm:text-5xl font-black leading-none mb-1"
           style={{
@@ -164,7 +171,7 @@ function Shell({ children, onBrowse }: { children: React.ReactNode; onBrowse: ()
           RED RISING
         </h1>
         <p className="text-center text-[10px] uppercase tracking-[0.42em] opacity-55 mb-8">
-          Rise from the ashes
+          {text("lobby.rise_from_the_ashes")}
         </p>
         <div
           className="rounded-2xl p-6 sm:p-8"
@@ -180,7 +187,7 @@ function Shell({ children, onBrowse }: { children: React.ReactNode; onBrowse: ()
           onClick={onBrowse}
           className="mx-auto mt-5 block text-[11px] uppercase tracking-[0.2em] opacity-40 hover:opacity-80 transition"
         >
-          Browse the 112 cards
+          {text("lobby.browse_the_112_cards")}
         </button>
       </div>
     </div>

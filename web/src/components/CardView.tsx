@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { getCard } from "../cards";
+import { useCard } from "../cards";
 import { caste, casteGradient, portrait } from "../theme";
 import { Icon } from "./Icons";
 import { RichText } from "./RichText";
@@ -62,7 +62,7 @@ export const CardView = memo(function CardView({
   const h = strip ? fs * stripHeight : w * CARD_RATIO;
 
   const hidden = !cardId || faceDown;
-  const card = hidden ? null : getCard(cardId!);
+  const card = useCard(hidden ? undefined : cardId);
   const c = caste(card?.color ?? "");
 
   const shell: React.CSSProperties = {
@@ -300,5 +300,5 @@ function Points({ n }: { n: number | null }) {
 // The raw clause repeats its own point value ("20: if with …"); the Points chip
 // already shows it.
 function stripPoints(raw: string): string {
-  return raw.replace(/^[−-]?\d+\s*:\s*/, "");
+  return raw.replace(/^(?:[−-]?\d+|\?)\s*:\s*/, "");
 }

@@ -18,7 +18,7 @@ import {
   scoreTotal,
   SOVEREIGN_POINTS,
 } from "../types";
-import { getCard } from "../cards";
+import { getCard, useCard } from "../cards";
 import { caste, casteGradient, LOCATION, seatColor } from "../theme";
 import { CardView } from "./CardView";
 import { HEADER_H, LocationPile } from "./LocationPile";
@@ -815,7 +815,7 @@ function ScoredCard({ line, list }: { line: CardScoreLine; list: string[] }) {
 }
 
 function LedgerRow({ line }: { line: CardScoreLine }) {
-  const card = getCard(line.card_id);
+  const card = useCard(line.card_id);
   return (
     <li className="flex gap-2 items-baseline text-[12px]">
       <span

@@ -1,8 +1,9 @@
 import { motion } from "framer-motion";
 import type { Option, PendingDecision, WaitingOn } from "../types";
-import { getCard } from "../cards";
+import { useCard } from "../cards";
 import { caste, LOCATION, LOCATION_LABEL, portrait } from "../theme";
 import { Icon, LOCATION_ICON } from "./Icons";
+import { useText } from "../language";
 
 // Every decision in the game is answerable from here, whatever else the board
 // offers. Options that name a card or a location get shown as that thing —
@@ -19,6 +20,7 @@ export function DecisionBar({
   /** An answer is in flight for this decision; the options should go quiet. */
   sending?: boolean;
 }) {
+  const text = useText();
   // Deliberately not an AnimatePresence swap: `mode="wait"` holds the outgoing
   // prompt on screen until its exit finishes, and a stalled exit means the next
   // decision never mounts — the board lights up but the bar still asks the last
@@ -41,10 +43,10 @@ export function DecisionBar({
             <span className="font-display text-[13px] font-bold tracking-wide text-amber-200">
               {pending.prompt}
             </span>
-            {sending && <span className="text-[11px] opacity-50">sending…</span>}
+            {sending && <span className="text-[11px] opacity-50">{text("decisionBar.sending_progress")}</span>}
             {pending.max_choices > 1 && (
               <span className="text-[11px] opacity-50">
-                choose {pending.min_choices}–{pending.max_choices}
+                {text("decisionBar.choose")} {pending.min_choices}–{pending.max_choices}
               </span>
             )}
           </div>
@@ -85,7 +87,7 @@ export function DecisionBar({
           ))}
         </span>
         <span className="opacity-70">
-          Waiting for <span className="font-semibold text-amber-200/90">{waiting.name}</span>
+          {text("decisionBar.waiting_for")} <span className="font-semibold text-amber-200/90">{waiting.name}</span>
         </span>
         <span className="opacity-40 text-xs truncate">{waiting.prompt}</span>
       </motion.div>
@@ -98,6 +100,7 @@ export function DecisionBar({
 // Declining is not one of the game's choices, so it does not take a caste tint —
 // it reads as the way out of the prompt rather than another thing to pick.
 function DeclineButton({ i, onClick }: { i: number; onClick: () => void }) {
+  const text = useText();
   return (
     <motion.button
       initial={{ opacity: 0, y: 8 }}
@@ -113,13 +116,13 @@ function DeclineButton({ i, onClick }: { i: number; onClick: () => void }) {
         color: "#cbbfb8",
       }}
     >
-      <span className="font-semibold">Decline</span>
+      <span className="font-semibold">{text("decisionBar.decline")}</span>
     </motion.button>
   );
 }
 
 function OptionButton({ o, i, onClick }: { o: Option; i: number; onClick: () => void }) {
-  const card = o.card_id ? getCard(o.card_id) : undefined;
+  const card = useCard(o.card_id);
   const locMeta = o.location ? LOCATION[o.location] : undefined;
   const tint = card ? caste(card.color).base : (locMeta?.color ?? "#e8bc55");
 

@@ -18,8 +18,10 @@ import { Icon } from "./Icons";
 import { DECK_VIOLET } from "../theme";
 import { useFitCards } from "../useBoardScale";
 import { NARROW, useMediaQuery, WIDE } from "../useMediaQuery";
+import { LanguagePicker, useText } from "../language";
 
 export function Game({ creds }: { creds: Creds }) {
+  const text = useText();
   const live = useGame((s) => s.view);
   const liveEvents = useGame((s) => s.events);
   const replay = useGame((s) => s.replay);
@@ -118,7 +120,7 @@ export function Game({ creds }: { creds: Creds }) {
   }, [live?.pending, replay]);
 
   if (error && !view) return <Centered>{error}</Centered>;
-  if (!view) return <Centered>{status === "connecting" ? "Connecting…" : "…"}</Centered>;
+  if (!view) return <Centered>{status === "connecting" ? text("game.connecting_progress") : "…"}</Centered>;
 
   const yourTurn = !replay && !!live?.pending;
   const hand = view.you.hand;
@@ -130,11 +132,11 @@ export function Game({ creds }: { creds: Creds }) {
           RED&nbsp;RISING
         </span>
         <span className="hidden sm:flex items-center gap-2 text-[11px] uppercase tracking-wider opacity-55">
-          <span>Turn {view.turn_number}</span>
+          <span>{text("game.turn")} {view.turn_number}</span>
         </span>
         <Pile
           count={view.deck_count}
-          label="Deck"
+          label={text("game.deck")}
           tint={DECK_VIOLET}
           icon={<Icon name="Deck" size={12} />}
         />
@@ -142,28 +144,29 @@ export function Game({ creds }: { creds: Creds }) {
             scoring abilities count them, and you cannot see them anywhere else. */}
         <Pile
           count={view.banished.length}
-          label="Banished"
+          label={text("game.banished")}
           tint="#8c8c8c"
           icon={<Icon name="Banish" size={12} />}
           cards={view.banished}
         />
         <span className="flex-1" />
+        <LanguagePicker />
         <ConnDot status={status} />
-        <HeaderBtn onClick={() => setShowIndex(true)} title="Browse all 112 cards (press ?)">
-          Cards
+        <HeaderBtn onClick={() => setShowIndex(true)} title={text("game.browse_all_112_cards_press")}>
+          {text("game.cards")}
         </HeaderBtn>
         {!replay && liveEvents.length > 0 && (
-          <HeaderBtn onClick={() => sockRef.current?.undo()} title="Undo the last action">
-            ↺<span className="hidden sm:inline"> Undo</span>
+          <HeaderBtn onClick={() => sockRef.current?.undo()} title={text("game.undo_the_last_action")}>
+            ↺<span className="hidden sm:inline"> {text("game.undo")}</span>
           </HeaderBtn>
         )}
         {!replay && (
-          <HeaderBtn onClick={() => seekReplay(0)} title="Replay the game from the start">
-            ⏮<span className="hidden sm:inline"> Replay</span>
+          <HeaderBtn onClick={() => seekReplay(0)} title={text("game.replay_the_game_from_the_start")}>
+            ⏮<span className="hidden sm:inline"> {text("game.replay")}</span>
           </HeaderBtn>
         )}
-        <HeaderBtn onClick={() => setLogOpen((v) => !v)} title="Toggle the game log">
-          {logOpen && wide ? "Hide log" : "Log"}
+        <HeaderBtn onClick={() => setLogOpen((v) => !v)} title={text("game.toggle_the_game_log")}>
+          {logOpen && wide ? text("game.hide_log") : text("game.log")}
         </HeaderBtn>
       </header>
 
@@ -442,7 +445,11 @@ function Pile({
   cards?: string[];
 }) {
   const { inspect } = useCardZoom();
+  const text = useText();
   const openable = !!cards?.length;
+  const description = openable
+    ? text("game.look_through_the_banished_cards", { count })
+    : text("game.cards_in_the", { count, pile: label });
   const Tag = openable ? "button" : "span";
   return (
     <Tag
@@ -450,7 +457,7 @@ function Pile({
         openable ? "hover:brightness-150 cursor-pointer" : ""
       }`}
       style={{ background: `${tint}15`, boxShadow: `inset 0 0 0 1px ${tint}35` }}
-      title={openable ? `Look through the ${count} banished cards` : `${count} cards in the ${label.toLowerCase()}`}
+      title={description}
       onClick={openable ? () => inspect(cards![0], cards) : undefined}
     >
       <span style={{ color: tint }}>{icon}</span>
@@ -481,12 +488,18 @@ function HeaderBtn({
 }
 
 function ConnDot({ status }: { status: string }) {
+  const text = useText();
+  const label = status === "open"
+    ? text("game.connected")
+    : status === "connecting"
+      ? text("game.connecting")
+      : text("game.disconnected");
   const color =
     status === "open" ? "bg-green-400" : status === "connecting" ? "bg-amber-400" : "bg-red-400";
   return (
-    <span className="flex items-center gap-1 text-[11px] opacity-70" title={`Connection: ${status}`}>
+    <span className="flex items-center gap-1 text-[11px] opacity-70" title={label}>
       <span className={`w-2 h-2 rounded-full ${color} ${status !== "open" ? "pulse-ring" : ""}`} />
-      {status !== "open" && <span>{status}</span>}
+      {status !== "open" && <span>{label}</span>}
     </span>
   );
 }

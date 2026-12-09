@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useText } from "../language";
 
 // Two people playing over a link spend most of the game waiting on each other,
 // often in a background tab. When the turn actually comes back to you the board
@@ -16,6 +17,7 @@ export function TurnHerald({
   waitingOn: string | null;
   finished: boolean;
 }) {
+  const text = useText();
   const [herald, setHerald] = useState(false);
   const wasYours = useRef(yourTurn);
 
@@ -31,16 +33,16 @@ export function TurnHerald({
 
   useEffect(() => {
     document.title = finished
-      ? "Game over — Red Rising"
+      ? text("turnHerald.game_over_red_rising")
       : yourTurn
-        ? `● Your turn — Red Rising`
+        ? text("turnHerald.your_turn_red_rising")
         : waitingOn
-          ? `${waitingOn} to play — Red Rising`
+          ? text("turnHerald.to_play_red_rising", { name: waitingOn })
           : "Red Rising";
     return () => {
       document.title = "Red Rising";
     };
-  }, [yourTurn, waitingOn, finished]);
+  }, [yourTurn, waitingOn, finished, text]);
 
   return (
     <AnimatePresence>
@@ -80,7 +82,7 @@ export function TurnHerald({
                 filter: "drop-shadow(0 6px 22px rgba(232,188,85,.35))",
               }}
             >
-              YOUR TURN
+              {text("turnHerald.your_turn")}
             </div>
             <div className="mt-1 text-[10px] uppercase tracking-[0.4em] opacity-45">{yourName}</div>
           </motion.div>

@@ -10,7 +10,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { getCard } from "../cards";
+import { useCard } from "../cards";
+import { useText } from "../language";
 import { caste, casteGradient, portrait } from "../theme";
 import { Icon } from "./Icons";
 import { RichText } from "./RichText";
@@ -176,7 +177,8 @@ export function CardFull({
   width?: number;
   onCardRef?: (id: string) => void;
 }) {
-  const card = getCard(cardId);
+  const card = useCard(cardId);
+  const text = useText();
   if (!card) return null;
   const c = caste(card.color);
   const fs = width / 16;
@@ -241,17 +243,17 @@ export function CardFull({
 
       <div className="px-[0.75em] py-[0.6em] space-y-[0.5em]" style={{ fontSize: "0.92em" }}>
         {card.deploy && (
-          <Clause icon="Deploy" tint="#e8bc55" label="Deploy">
+          <Clause icon="Deploy" tint="#e8bc55" label={text("cardFull.deploy")}>
             <RichText raw={card.deploy.raw} refs={card.deploy.refs} onCardRef={onCardRef} />
           </Clause>
         )}
         {card.block && (
-          <Clause icon="Block" tint="#7fc4ff" label="Block">
+          <Clause icon="Block" tint="#7fc4ff" label={text("cardFull.block")}>
             <RichText raw={card.block.raw} refs={card.block.refs} onCardRef={onCardRef} />
           </Clause>
         )}
         {card.endgame && (
-          <Clause icon="EndGame" tint="#c9a4e8" label="End of game">
+          <Clause icon="EndGame" tint="#c9a4e8" label={text("cardFull.endgame")}>
             <RichText raw={card.endgame.raw} refs={card.endgame.refs} onCardRef={onCardRef} />
           </Clause>
         )}
@@ -268,7 +270,7 @@ export function CardFull({
                   {b.points === null ? "?" : b.points < 0 ? `−${Math.abs(b.points)}` : b.points}
                 </span>
                 <span className="text-[#d5c8c1]">
-                  <RichText raw={b.raw.replace(/^[−-]?\d+\s*:\s*/, "")} refs={b.refs} onCardRef={onCardRef} />
+                  <RichText raw={b.raw.replace(/^(?:[−-]?\d+|\?)\s*:\s*/, "")} refs={b.refs} onCardRef={onCardRef} />
                 </span>
               </div>
             ))}

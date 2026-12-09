@@ -4,18 +4,21 @@ import { AnimatePresence, motion } from "framer-motion";
 import { allCards } from "../cards";
 import { CASTE, casteGradient, caste } from "../theme";
 import { CardFull } from "./CardZoom";
+import { useLanguage, useText } from "../language";
 
 // The whole 112-card deck, browsable. Mid-game you mostly want "what does that
 // Gold do again?" — so this filters by caste and searches names *and* ability
 // text, and shows the picked card full-size next to the grid.
 export function CardIndex({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const text = useText();
+  const language = useLanguage();
   const [q, setQ] = useState("");
   const [color, setColor] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
   const cards = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return allCards()
+    return allCards(language)
       .filter((c) => !color || c.color === color)
       .filter((c) => {
         if (!needle) return true;
@@ -31,8 +34,8 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
           .toLowerCase();
         return hay.includes(needle);
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [q, color]);
+      .sort((a, b) => a.name.localeCompare(b.name, language));
+  }, [q, color, language]);
 
   useEffect(() => {
     if (!open) return;
@@ -61,12 +64,12 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
             className="mx-auto max-w-6xl h-full flex flex-col rounded-2xl border border-white/10 bg-[#120c0e]/95 overflow-hidden"
           >
             <header className="flex items-center gap-3 px-4 py-3 border-b border-white/10 shrink-0">
-              <h2 className="font-display font-bold tracking-wider text-amber-200">CARDS</h2>
+              <h2 className="font-display font-bold tracking-wider text-amber-200">{text("cardIndex.cards")}</h2>
               <input
                 autoFocus
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search names and abilities…"
+                placeholder={text("cardIndex.search_names_and_abilities_progress")}
                 className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-black/50 border border-white/10 text-sm outline-none focus:border-amber-400/60"
               />
               <span className="text-xs opacity-45 tabular-nums hidden sm:block">
@@ -81,7 +84,7 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
             </header>
 
             <div className="flex gap-1.5 px-4 py-2 overflow-x-auto thin-scroll shrink-0">
-              <Chip active={!color} onClick={() => setColor(null)} label="All" />
+              <Chip active={!color} onClick={() => setColor(null)} label={text("cardIndex.all")} />
               {Object.keys(CASTE).map((k) => (
                 <Chip
                   key={k}

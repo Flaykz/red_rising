@@ -5,6 +5,7 @@ import { CardZoomProvider } from "./components/CardZoom";
 import { Lobby } from "./components/Lobby";
 import { Game } from "./components/Game";
 import { loadCreds, saveCreds, type Creds } from "./store";
+import { LanguageProvider, useText } from "./language";
 
 // Minimal routing without a router dependency:
 //   /                       -> Lobby (create a game)
@@ -30,6 +31,10 @@ function resolveRoute(): { kind: "lobby" } | { kind: "game"; creds: Creds } {
 }
 
 export function App() {
+  return <LanguageProvider><LocalizedApp /></LanguageProvider>;
+}
+
+function LocalizedApp() {
   const [ready, setReady] = useState(false);
   const [route] = useState(resolveRoute);
 
@@ -52,13 +57,16 @@ export function App() {
 // The deck of 112 cards has to land before anything can render; give that beat a
 // face rather than a bare "Loading…".
 function Splash() {
+  const text = useText();
   return (
     <div className="min-h-screen grid place-items-center">
       <div className="text-center">
         <div className="font-display text-3xl font-black tracking-[0.3em] text-amber-200/90 animate-pulse">
           RED RISING
         </div>
-        <div className="mt-2 text-xs uppercase tracking-[0.35em] opacity-40">Dealing the deck</div>
+        <div className="mt-2 text-xs uppercase tracking-[0.35em] opacity-40">
+          {text("app.dealing_the_deck")}
+        </div>
       </div>
     </div>
   );
