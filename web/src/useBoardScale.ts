@@ -39,6 +39,7 @@ export function useFitCards({
 }: Fit) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(min);
+  const [contentWidth, setContentWidth] = useState(0);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -46,6 +47,8 @@ export function useFitCards({
     const measure = () => {
       const { width, height } = el.getBoundingClientRect();
       if (!width || !height) return;
+      const style = getComputedStyle(el);
+      setContentWidth(el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
       const stackFactor =
         CARD_RATIO + stripEm(stack) * EM_PER_WIDTH * Math.max(0, stack - 1);
       const byHeight = (height / Math.max(1, rows) - chrome) / stackFactor;
@@ -59,5 +62,5 @@ export function useFitCards({
     return () => ro.disconnect();
   }, [lanes, rows, stack, gap, chrome, lanePad, min, max]);
 
-  return { ref, cardWidth: w };
+  return { ref, cardWidth: w, contentWidth };
 }

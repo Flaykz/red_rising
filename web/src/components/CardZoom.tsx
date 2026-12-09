@@ -45,6 +45,8 @@ export function useCardZoom(): ZoomApi {
 
 const PEEK_DELAY = 260;
 const PEEK_W = 250;
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_MOVE_PX = 10;
 
 export function CardZoomProvider({ children }: { children: ReactNode }) {
   const [peeked, setPeeked] = useState<HoverCard | null>(null);
@@ -125,6 +127,7 @@ export function Zoomable({
   onSelect,
   selectLocation = false,
   showInspect = false,
+  overlap = false,
   className,
 }: {
   cardId: string | null;
@@ -134,12 +137,22 @@ export function Zoomable({
   /** Let a normal click bubble to the location's selection handler. */
   selectLocation?: boolean;
   showInspect?: boolean;
+  /** The leading edge stays visible when the next card overlaps this one. */
+  overlap?: boolean;
   className?: string;
 }) {
   const { peek, endPeek, inspect, expandedSource, inspecting } = useCardZoom();
   const sourceId = useId();
+  const pointerType = useRef("");
+  const suppressTouchClick = useRef(false);
+  const hold = useRef<{ id: number; x: number; y: number; timer: number } | null>(null);
+  const cancelHold = useCallback(() => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    hold.current = null;
+  }, []);
   const card = useCard(cardId);
   const text = useText();
+  useEffect(() => cancelHold, [cancelHold, cardId]);
   if (!cardId) return <div className={className}>{children}</div>;
 
   const name = card?.name ?? cardId;
@@ -147,14 +160,49 @@ export function Zoomable({
   return (
     <div
       className={`relative ${className ?? ""}`}
+      onPointerDown={(event) => {
+        if (!event.isPrimary) return;
+        cancelHold();
+        pointerType.current = event.pointerType;
+        suppressTouchClick.current = false;
+        if (event.pointerType !== "touch" || (event.target as Element).closest("[data-card-inspector]")) return;
+        hold.current = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          timer: window.setTimeout(() => {
+            hold.current = null;
+            suppressTouchClick.current = true;
+            inspect(cardId, list);
+          }, LONG_PRESS_MS),
+        };
+      }}
+      onPointerMove={(event) => {
+        const active = hold.current;
+        if (active?.id === event.pointerId &&
+            Math.hypot(event.clientX - active.x, event.clientY - active.y) > LONG_PRESS_MOVE_PX) {
+          cancelHold();
+        }
+      }}
+      onPointerUp={cancelHold}
+      onPointerCancel={cancelHold}
       onPointerEnter={(event) => {
         if (!inspecting && event.pointerType === "mouse") peek(cardId, sourceId, event.currentTarget);
       }}
-      onPointerLeave={endPeek}
+      onPointerLeave={() => {
+        cancelHold();
+        endPeek();
+      }}
+      onClickCapture={(event) => {
+        if (!suppressTouchClick.current) return;
+        suppressTouchClick.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onClick={selectLocation || onSelect ? undefined : () => inspect(cardId, list)}
       onContextMenu={(e) => {
         e.preventDefault();
-        inspect(cardId, list);
+        if (pointerType.current !== "touch") inspect(cardId, list);
       }}
     >
       <div style={expandedSource === sourceId ? { opacity: 0 } : undefined}>{children}</div>
@@ -173,9 +221,10 @@ export function Zoomable({
       {(showInspect || onSelect) && (
         <button
           type="button"
+          data-card-inspector
           aria-label={inspectLabel}
           title={inspectLabel}
-          className="absolute top-0.5 right-0.5 z-20 grid size-7 place-items-center rounded-full border border-white/35 bg-[#160d0f] text-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
+          className={`absolute z-20 grid size-7 place-items-center rounded-full border border-white/35 bg-[#160d0f] text-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 ${overlap ? "bottom-0.5 left-0.5" : "top-0.5 right-0.5"}`}
           onPointerEnter={endPeek}
           onClick={(event) => {
             event.stopPropagation();
@@ -390,6 +439,7 @@ function InspectorModal({
   const list = state?.list ?? [];
   const card = useCard(state?.id);
   const text = useText();
+  const backdropPressed = useRef(false);
   const trail = state?.trail ?? [];
   // -1 when you have followed a reference off the list you opened from; the
   // position counter is meaningless then, so it hides rather than reading "0 / 3".
@@ -415,7 +465,11 @@ function InspectorModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           className="fixed inset-0 z-[90] grid place-items-center bg-black/70 backdrop-blur-sm px-4"
-          onClick={onClose}
+          onPointerDown={(event) => { backdropPressed.current = event.target === event.currentTarget; }}
+          onClick={(event) => {
+            if (backdropPressed.current && event.target === event.currentTarget) onClose();
+            backdropPressed.current = false;
+          }}
         >
           <motion.div
             role="dialog"

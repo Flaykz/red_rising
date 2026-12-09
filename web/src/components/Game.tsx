@@ -4,7 +4,7 @@ import { useGame, type Creds } from "../store";
 import type { PlayerView } from "../types";
 import { GameSocket } from "../ws";
 import { BoardTracks } from "./BoardTracks";
-import { CardView } from "./CardView";
+import { CARD_RATIO, CardView } from "./CardView";
 import { HEADER_H, LocationPile } from "./LocationPile";
 import { PlayerPanel } from "./PlayerPanel";
 import { DecisionBar } from "./DecisionBar";
@@ -228,7 +228,7 @@ export function Game({ creds }: { creds: Creds }) {
             />
           )}
 
-          <div className="flex-[2] min-h-[186px] flex flex-col border-t border-white/10 bg-black/30 backdrop-blur-sm">
+          <div className={`flex flex-col border-t border-white/10 bg-black/30 backdrop-blur-sm ${narrowPanels ? "shrink-0" : "flex-[2] min-h-[186px]"}`}>
             <p className="hidden shrink-0 px-3 pt-1.5 text-center text-[10px] leading-tight text-white/55 sm:block">
               {text(cardTokens.size || locTokens.size ? "board.inspect_while_choosing" : "board.inspect_hint")}
             </p>
@@ -323,9 +323,9 @@ function Board({
     rows: Math.ceil(locations.length / cols),
     stack: tallest,
     gap: narrow ? 10 : 24,
-    chrome: HEADER_H + 22, // label block + plinth padding + the row's own gap
+    chrome: HEADER_H + 22 + (narrow ? 13 : 0), // header, plinth and mobile row spacing
     lanePad: 16,
-    min: narrow ? 92 : 80,
+    min: narrow ? 70 : 80,
     max: 210,
   });
   // A floor on each region, so a short window shrinks the board (which can
@@ -333,7 +333,7 @@ function Board({
   return (
     <div
       ref={ref}
-      className="flex-[3] min-h-[150px] flex items-center justify-center overflow-auto thin-scroll px-3 sm:px-4 py-2"
+      className="flex-[3] min-h-[150px] flex items-center-safe justify-center overflow-auto thin-scroll px-3 sm:px-4 py-2"
     >
       <div
         className="grid gap-2.5 sm:gap-6 justify-center"
@@ -369,18 +369,35 @@ function Hand({
   onPlay: (tokens: string[]) => void;
 }) {
   const mid = (hand.length - 1) / 2;
-  const { ref, cardWidth } = useFitCards({
-    lanes: Math.max(hand.length, 4),
-    gap: 8,
-    chrome: 26, // the lift and the arc need headroom inside the scroller
+  const compact = useMediaQuery(NARROW);
+  const gap = 8;
+  const chrome = 26;
+  const lanes = Math.max(hand.length, 4);
+  const { ref, cardWidth, contentWidth } = useFitCards({
+    lanes,
+    gap,
+    chrome,
     lanePad: 0,
     min: 76,
     max: 176,
   });
+  const gaps = Math.max(0, hand.length - 1);
+  // Keep most of each card visible. Large hands need slightly narrower cards
+  // as well as overlap, so the exposed edges remain individually selectable.
+  const width = compact && contentWidth > 0
+    ? Math.min(
+        Math.max(76, Math.min(104, Math.floor((contentWidth - gap * (lanes - 1)) / lanes))),
+        Math.floor(contentWidth / (1 + gaps * 0.62)),
+      )
+    : cardWidth;
+  const spacing = compact && contentWidth > 0 && gaps > 0
+    ? Math.min(gap, Math.floor((contentWidth - hand.length * width) / gaps))
+    : gap;
   return (
     <div
       ref={ref}
-      className="flex-1 min-h-0 flex justify-center-safe gap-2 overflow-x-auto overflow-y-hidden thin-scroll px-3 sm:px-4 pt-3 pb-2 items-center"
+      className={`flex min-h-0 justify-center-safe overflow-y-hidden thin-scroll px-3 sm:px-4 pt-3 pb-2 items-center ${compact ? "shrink-0 overflow-x-hidden" : "flex-1 gap-2 overflow-x-auto"}`}
+      style={compact ? { height: hand.length ? Math.ceil(width * CARD_RATIO) + chrome : 44 } : undefined}
     >
       <AnimatePresence initial={false}>
         {hand.map((id, i) => {
@@ -400,17 +417,18 @@ function Hand({
               animate={{
                 opacity: 1,
                 y: Math.abs(off) * 5,
-                rotate: off * 2,
+                rotate: compact ? 0 : off * 2,
                 scale: 1,
               }}
               exit={{ opacity: 0, y: -60, scale: 0.8, transition: { duration: 0.25 } }}
               transition={{ type: "spring", stiffness: 340, damping: 30, delay: i * 0.03 }}
               className="shrink-0 origin-bottom"
+              style={compact && i > 0 ? { marginInlineStart: spacing } : undefined}
             >
-              <Zoomable cardId={id} list={hand} onSelect={token ? () => onPlay([token]) : undefined}>
+              <Zoomable cardId={id} list={hand} onSelect={token ? () => onPlay([token]) : undefined} overlap={spacing < 0}>
                 <CardView
                   cardId={id}
-                  width={cardWidth}
+                  width={width}
                   selectable={!!token}
                 />
               </Zoomable>
