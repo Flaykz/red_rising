@@ -54,6 +54,10 @@ export class GameSocket {
     this.ws?.send(JSON.stringify({ type: "undo" }));
   }
 
+  undoChoice(decisionId: number): void {
+    this.ws?.send(JSON.stringify({ type: "undo_choice", decision_id: decisionId }));
+  }
+
   close(): void {
     this.closedByUs = true;
     this.ws?.close();

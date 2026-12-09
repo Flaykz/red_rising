@@ -1,3 +1,4 @@
+import { NARROW, TABLET, useMediaQuery } from "../useMediaQuery";
 import { motion } from "framer-motion";
 import { useId } from "react";
 import type { LocationView, Option, PendingDecision, WaitingOn } from "../types";
@@ -20,6 +21,7 @@ export function DecisionBar({
   hand,
   locations,
   onAnswer,
+  onUndo,
   sending,
 }: {
   pending: PendingDecision | null;
@@ -27,6 +29,7 @@ export function DecisionBar({
   hand: readonly string[];
   locations: readonly LocationView[];
   onAnswer: (tokens: string[]) => void;
+  onUndo?: () => void;
   /** An answer is in flight for this decision; the options should go quiet. */
   sending?: boolean;
 }) {
@@ -56,11 +59,12 @@ export function DecisionBar({
           animate={{ y: 0, opacity: 1 }}
           transition={{ type: "spring", stiffness: 420, damping: 34 }}
         >
-          <div className="flex flex-wrap items-baseline justify-center gap-x-2 gap-y-1 text-center">
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-300 pulse-ring shrink-0" />
             <span className="font-display text-[13px] font-bold tracking-wide text-amber-200">
               {decisionPrompt(pending.prompt, text)}
             </span>
+            {onUndo && <UndoButton onClick={onUndo} disabled={sending} />}
             {sending && <span className="text-[11px] opacity-50">{text("decisionBar.sending_progress")}</span>}
             {pending.max_choices > 1 && (
               <span className="text-[11px] opacity-50">
@@ -124,18 +128,23 @@ function TurnActions({
   sending?: boolean;
 }) {
   const headingId = useId();
+  const tablet = useMediaQuery(TABLET);
+  const mobile = useMediaQuery(NARROW);
+  const compact = tablet || mobile;
   const text = useText();
   return (
     <section
       aria-labelledby={headingId}
       aria-busy={sending}
-      className="relative z-10 shrink-0 border-y border-amber-300/30 bg-[#1a1014] px-3 py-2 sm:px-5 sm:py-3"
+      className={`relative z-10 shrink-0 border-y border-amber-300/30 bg-[#1a1014] px-3 ${compact ? "py-1" : "py-2 sm:px-5 sm:py-3"}`}
     >
-      <div className="mx-auto max-w-3xl">
-        <h2 id={headingId} className="mb-1.5 flex items-center justify-center gap-2 text-center font-display text-sm font-bold text-amber-100 sm:text-base">
-          <span className="size-1.5 shrink-0 rounded-full bg-amber-300" aria-hidden="true" />
-          {text("turn.your_choice")}
-        </h2>
+      <div className={`mx-auto max-w-3xl ${tablet ? "flex items-center justify-center gap-3" : ""}`}>
+        <div className={mobile ? "sr-only" : `flex flex-wrap items-center justify-center gap-2 ${tablet ? "" : "mb-1.5"}`}>
+          <h2 id={headingId} className={`flex items-center justify-center gap-2 text-center font-display text-sm font-bold text-amber-100 ${compact ? "" : "sm:text-base"}`}>
+            <span className="size-1.5 shrink-0 rounded-full bg-amber-300" aria-hidden="true" />
+            {text(compact ? "player.your_turn" : "turn.your_choice")}
+          </h2>
+        </div>
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
           {options.map((option) => {
             const action = option.tag === "lead" || option.tag === "scout" ? ACTIONS[option.tag] : null;
@@ -145,7 +154,7 @@ function TurnActions({
                 type="button"
                 disabled={sending}
                 onClick={() => onAnswer([option.token])}
-                className="turn-choice-button flex min-w-0 items-start gap-2 rounded-lg border border-amber-300/50 bg-[#26191d] px-2.5 py-2 text-left text-[#f4ece7] transition-colors hover:border-amber-200 hover:bg-[#36232a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 disabled:opacity-50 sm:gap-3 sm:px-4"
+                className={`turn-choice-button flex min-w-0 ${compact ? "min-h-11 items-center justify-center" : "items-start"} gap-2 rounded-lg border border-amber-300/50 bg-[#26191d] px-2.5 py-2 text-left text-[#f4ece7] transition-colors hover:border-amber-200 hover:bg-[#36232a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 disabled:opacity-50 sm:gap-3 sm:px-4`}
               >
                 {action && (
                   <span className="mt-0.5 shrink-0 text-amber-300" aria-hidden="true">
@@ -157,7 +166,7 @@ function TurnActions({
                     {action ? text(action.label) : option.label}
                   </span>
                   {action && (
-                    <span className="mt-0.5 block text-xs leading-snug text-[#d7c6c9]">
+                    <span className={compact ? "sr-only" : "mt-0.5 block text-xs leading-snug text-[#d7c6c9]"}>
                       {text(action.detail)}
                     </span>
                   )}
@@ -168,6 +177,22 @@ function TurnActions({
         </div>
       </div>
     </section>
+  );
+}
+
+function UndoButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  const text = useText();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={text("decisionBar.undo_choice")}
+      className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2 text-xs font-semibold text-white/85 hover:border-amber-300/50 hover:text-white focus-visible:outline-2 focus-visible:outline-amber-200 disabled:opacity-50"
+    >
+      <span aria-hidden="true" className="text-base leading-none">&#x21B6;</span>
+      {text("decisionBar.undo_choice")}
+    </button>
   );
 }
 

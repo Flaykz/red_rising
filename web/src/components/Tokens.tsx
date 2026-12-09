@@ -53,21 +53,34 @@ export function Pip({
   value,
   title,
   suffix,
+  maximum,
+  compact,
 }: {
   icon: React.ReactNode;
   tint: string;
   value: number;
   title: string;
   suffix?: string;
+  maximum?: number | null;
+  compact?: boolean;
 }) {
   return (
     <span
       title={title}
-      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 leading-none"
+      className={`inline-flex shrink-0 items-center rounded-md leading-none ${compact ? "gap-0.5 px-px py-0.5" : "gap-1 px-1.5 py-0.5"}`}
       style={{ background: `${tint}18`, boxShadow: `inset 0 0 0 1px ${tint}33` }}
     >
-      <span style={{ color: tint, display: "grid", placeItems: "center" }}>{icon}</span>
-      <span className="text-[13px]"><EndProgress value={value} /></span>
+      <span className={compact ? "[&>svg]:size-2.5" : undefined} style={{ color: tint, display: "grid", placeItems: "center" }}>{icon}</span>
+      <span className={compact ? "text-[10px]" : "text-[13px]"}>
+        {maximum === undefined ? (
+          <EndProgress value={value} />
+        ) : (
+          <span className="whitespace-nowrap font-semibold tabular-nums">
+            <Counter value={value} />
+            {maximum !== null && <span className="opacity-70">/{maximum}</span>}
+          </span>
+        )}
+      </span>
       {suffix && <span className="text-[10px] opacity-50">{suffix}</span>}
     </span>
   );

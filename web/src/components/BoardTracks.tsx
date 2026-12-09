@@ -37,7 +37,7 @@ function seated(view: PlayerView): Player[] {
 export function BoardTracks({ view, compact }: { view: PlayerView; compact?: boolean }) {
   const players = seated(view);
   return (
-    <div className="shrink-0 flex flex-wrap justify-center items-start gap-2 px-3 sm:px-4 pb-1.5">
+    <div className="shrink-0 flex flex-wrap justify-center items-start gap-2 px-1 sm:px-4 pb-1.5">
       <FleetTrack players={players} youSeat={view.you.seat} compact={compact} />
       <Influence
         players={players}

@@ -14,6 +14,7 @@ import json
 import secrets
 import sqlite3
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -123,11 +124,35 @@ class GameSession:
         while (pending := self.engine.pending) is not None and pending.seat == SOLO_SEAT:
             self._apply(choose_solo_answer(self.engine, pending))
 
-    async def undo(self, undo_last) -> bool:
-        """Roll the game back one answer. `undo_last` rebuilds and returns a fresh
-        engine (or None if there is nothing to undo)."""
+    async def undo(
+        self, undo_last, *, seat: str | None = None, decision_id: int | None = None
+    ) -> bool:
+        """Roll back one answer, optionally restricting it to the caller's turn."""
         async with self.lock:
-            rebuilt = undo_last()
+            accept = None
+            if seat is not None:
+                pending = self.engine.pending
+                state = self.engine.state
+                if (
+                    pending is None
+                    or pending.id != decision_id
+                    or pending.seat != seat
+                    or pending.kind == "action"
+                    or state.current_player.seat != seat
+                ):
+                    return False
+                turn = state.turn_number
+
+                def same_turn(engine: Engine) -> bool:
+                    return (
+                        engine.state.turn_number == turn
+                        and engine.pending is not None
+                        and engine.pending.seat == seat
+                    )
+
+                accept = same_turn
+
+            rebuilt = undo_last(accept)
             if rebuilt is None:
                 return False
             self.engine, self._answer_count = rebuilt
@@ -217,7 +242,7 @@ class GameStore:
         """
         meta = self._meta(game_id)
 
-        def do_undo():
+        def do_undo(accept: Callable[[Engine], bool] | None = None):
             if meta is None:
                 return None
             seed, specs, tokens, names = meta
@@ -232,6 +257,8 @@ class GameStore:
                     if count == 0:
                         return None
                     engine, count = self._build_engine(game_id, seed, specs, limit=count - 1)
+            if accept is not None and not accept(engine):
+                return None
             self._db.execute("DELETE FROM answers WHERE game_id = ? AND idx >= ?", (game_id, count))
             self._db.commit()
             return engine, count

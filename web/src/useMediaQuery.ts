@@ -20,3 +20,5 @@ export const WIDE = "(min-width: 1100px)";
 
 /** Phone-width: four locations abreast stop being worth the scroll. */
 export const NARROW = "(max-width: 640px)";
+
+export const TABLET = "(min-width: 641px) and (pointer: coarse)";

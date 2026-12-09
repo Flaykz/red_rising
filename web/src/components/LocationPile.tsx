@@ -9,7 +9,6 @@ import { Zoomable } from "./CardZoom";
 // A location is a lit plinth with a stack of cards on it. Covered cards show only
 // their top band, exactly like the physical overlap, and the top card is dealt in
 // so you can see what just landed.
-/** Fixed vertical budget for a location's label block (see useFitCards.chrome). */
 export const HEADER_H = 58;
 
 const BONUS_LABELS = {
@@ -25,8 +24,12 @@ export function LocationPile({
   onSelect,
   selectCard,
   width,
+  readable,
+  compact,
 }: {
   loc: LocationView;
+  readable?: boolean;
+  compact?: boolean;
   selectable: boolean;
   onSelect?: () => void;
   selectCard?: (id: string) => (() => void) | undefined;
@@ -53,7 +56,7 @@ export function LocationPile({
       onClick={selectable ? onSelect : undefined}
       className={`flex flex-col items-center gap-1.5 rounded-xl transition-shadow ${selectable ? "cursor-pointer bg-amber-300/5" : ""}`}
       style={{
-        width: w + 16,
+        width: w + (compact ? 8 : 16),
         boxShadow: selectable
           ? "inset 0 0 0 2px var(--gild), 0 0 22px rgba(232,188,85,.35)"
           : undefined,
@@ -66,19 +69,19 @@ export function LocationPile({
         type={selectable ? "button" : undefined}
         aria-label={selectable ? text("board.select_location", { name }) : undefined}
         className={`flex flex-col items-center justify-end gap-0.5 text-center leading-none ${selectable ? "cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-amber-200" : ""}`}
-        style={{ height: HEADER_H }}
+        style={{ height: compact ? 46 : HEADER_H }}
       >
         <span
           className="grid place-items-center rounded-full shrink-0"
           style={{
-            width: roomy ? 32 : 24,
-            height: roomy ? 32 : 24,
+            width: roomy && !compact ? 32 : 24,
+            height: roomy && !compact ? 32 : 24,
             color: meta.color,
             background: `radial-gradient(circle, ${meta.color}33, transparent 72%)`,
             filter: `drop-shadow(0 0 7px ${meta.glow}88)`,
           }}
         >
-          <Icon name={LOCATION_ICON[loc.location] ?? "Deck"} size={roomy ? 23 : 17} />
+          <Icon name={LOCATION_ICON[loc.location] ?? "Deck"} size={roomy && !compact ? 23 : 17} />
         </span>
         <span
           className={`font-display font-bold uppercase leading-none ${
@@ -99,7 +102,7 @@ export function LocationPile({
       </HeaderTag>
 
       <div
-        className="relative w-full rounded-xl p-2"
+        className={`relative w-full rounded-xl ${compact ? "p-1" : "p-2"}`}
         style={{
           minHeight: w * 1.4 + 22,
           // The plinth: a soft pool of the location's own light on the felt.
@@ -155,6 +158,7 @@ export function LocationPile({
                     cardId={top.card_id}
                     faceDown={top.face_down}
                     width={w}
+                    readable={readable}
                     selectable={!!cardAction(top)}
                   />
                 </Zoomable>

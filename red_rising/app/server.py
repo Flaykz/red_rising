@@ -188,6 +188,12 @@ async def _handle_message(ws: WebSocket, session, seat: str, msg: dict, push) ->
             await push()
     elif kind == "undo":
         await session.undo(store().undo(session.engine.state.game_id))
+    elif kind == "undo_choice":
+        decision_id = msg.get("decision_id")
+        if isinstance(decision_id, int) and not await session.undo(
+            store().undo(session.engine.state.game_id), seat=seat, decision_id=decision_id
+        ):
+            await push()
 
 
 # --------------------------------------------------------------------------- #

@@ -16,7 +16,8 @@ interface Props {
   cardId: string | null; // null => hidden / face down
   faceDown?: boolean;
   size?: CardSize;
-  width?: number; // overrides `size`
+  width?: number;
+  readable?: boolean; // overrides `size`
   selectable?: boolean;
   onClick?: () => void;
   onInspect?: (cardId: string) => void;
@@ -49,6 +50,7 @@ export const CardView = memo(function CardView({
   faceDown,
   size = "md",
   width,
+  readable,
   selectable,
   onClick,
   onInspect,
@@ -110,6 +112,7 @@ export const CardView = memo(function CardView({
   }`;
   const frame: React.CSSProperties = {
     ...shell,
+    ...(readable && !strip ? { height: "auto", minHeight: h } : {}),
     borderRadius: strip ? "0.55em 0.55em 0 0" : "0.55em",
     background: "linear-gradient(#191216, #0e090b)",
     boxShadow: selectable
@@ -166,7 +169,7 @@ export const CardView = memo(function CardView({
       <div className="flex flex-col h-full">
         {/* Portrait, with the caste bleeding in from the edges the way the
             printed frame does. */}
-        <div className="relative shrink-0" style={{ height: "8.1em" }}>
+        <div className="relative shrink-0" style={{ height: readable ? "9.5em" : "8.1em" }}>
           <img
             src={portrait(card.id)}
             alt={card.name}
@@ -192,13 +195,14 @@ export const CardView = memo(function CardView({
           style={{
             background: casteGradient(card.color),
             color: c.ink,
-            height: "2.15em",
+            minHeight: "2.15em",
+            ...(readable ? { paddingBlock: "0.25em" } : {}),
             boxShadow: "inset 0 0.08em 0 rgba(255,255,255,.25), inset 0 -0.08em 0.3em rgba(0,0,0,.35)",
             alignContent: "center",
           }}
         >
           <span
-            className="truncate font-bold uppercase leading-none self-center"
+            className={`${readable ? "min-w-0 break-words" : "truncate"} font-bold uppercase leading-none self-center`}
             style={{ fontSize: "1.05em", letterSpacing: "0.005em" }}
           >
             {card.name}
@@ -215,8 +219,8 @@ export const CardView = memo(function CardView({
             the full text one click away. */}
         <div className="relative flex-1 min-h-0">
           <div
-            className="h-full overflow-hidden px-[0.5em] pt-[0.4em] leading-[1.16]"
-            style={{ fontSize: "0.78em" }}
+            className={`px-[0.5em] pt-[0.4em] leading-[1.2] ${readable ? "pb-[0.5em] break-words" : "h-full overflow-hidden"}`}
+            style={{ fontSize: readable ? "max(14px, 0.88em)" : "0.78em" }}
           >
             {card.deploy && (
               <p className="mb-[0.35em] text-[#e9dfda]">
@@ -247,10 +251,12 @@ export const CardView = memo(function CardView({
               </p>
             ))}
           </div>
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0"
-            style={{ height: "1.5em", background: "linear-gradient(transparent, #0e090b)" }}
-          />
+          {!readable && (
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0"
+              style={{ height: "1.5em", background: "linear-gradient(transparent, #0e090b)" }}
+            />
+          )}
         </div>
       </div>
     </div>
