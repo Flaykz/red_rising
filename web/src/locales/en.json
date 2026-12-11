@@ -1,4 +1,9 @@
 {
+  "game.menu": "Menu",
+  "game.display": "Display",
+  "game.card_size": "Card size",
+  "game.portrait_height": "Location card illustration height",
+  "game.reset_display": "Reset display",
   "die.rolled_by": "{name} rolls the die",
   "die.banish": "Banish the top card of a location",
   "die.reveal": "Reveal and place a card from the deck",
@@ -135,8 +140,6 @@
   "player.sovereign": "Sovereign",
   "player.helium": "Helium: {count} · {points} VP each",
   "player.hand_count": "Cards in hand: {count}",
-  "board.tracks_short": "Tracks",
-  "board.track_details": "Fleet track and influence",
   "board.neutral": "Neutral",
   "board.fleet_token": "{name} · Space {position} · {points} VP",
   "board.influence_token": "{points} VP per token · 4 for the most, 2 for second, 1 otherwise",

@@ -202,7 +202,10 @@ body::before {
   background: radial-gradient(circle at center, #613817 0 7%, transparent 9%),
     repeating-linear-gradient(135deg, #ffffff19 0 1px, transparent 1px 5px),
     linear-gradient(150deg, #fff0a3, #edbf46 55%, #ad711c);
-  box-shadow: 2px 2px #a96d25, 3px 3px #f7d373, 5px 5px #804c1a, 6px 6px #e3ae51;
+}
+
+@media (min-width: 641px) and (pointer: coarse) {
+  .central-card-back { aspect-ratio: 5 / 8; }
 }
 
 .central-card-back::before,
@@ -219,7 +222,6 @@ body::before {
 
 .central-card-back--empty {
   background: transparent;
-  box-shadow: none;
   opacity: .45;
 }
 

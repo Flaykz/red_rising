@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import type { LocationView } from "../types";
 import { LOCATION } from "../theme";
 import { useText } from "../language";
-import { CardView } from "./CardView";
+import { CardView, cardRatioForPortrait } from "./CardView";
 import { Icon, LOCATION_ICON } from "./Icons";
 import { Zoomable } from "./CardZoom";
 
@@ -25,14 +25,16 @@ export function LocationPile({
   selectCard,
   width,
   readable,
-  alignedCardHeight,
   compact,
+  reducedPortrait,
+  portraitScale,
   subdued,
 }: {
   loc: LocationView;
   readable?: boolean;
-  alignedCardHeight?: number;
   compact?: boolean;
+  reducedPortrait?: boolean;
+  portraitScale?: number;
   subdued?: boolean;
   selectable: boolean;
   onSelect?: () => void;
@@ -46,6 +48,7 @@ export function LocationPile({
   const meta = LOCATION[loc.location] ?? { color: "#888", glow: "#888" };
   const bonus = BONUS_LABELS[loc.location as keyof typeof BONUS_LABELS];
   const w = width;
+  const tightSpacing = compact || reducedPortrait;
   // Below this the label furniture costs more than it tells you.
   const roomy = w >= 118;
   const ids = loc.cards.map((c) => c.card_id).filter((x): x is string => !!x);
@@ -57,7 +60,7 @@ export function LocationPile({
   return (
     <div
       onClick={selectable ? onSelect : undefined}
-      className={`flex flex-col items-center gap-1.5 rounded-xl transition-[opacity,box-shadow] hover:brightness-110 ${selectable ? "cursor-pointer bg-amber-300/5" : ""} ${subdued ? "opacity-80 hover:opacity-100 focus-within:opacity-100" : ""}`}
+      className={`flex flex-col items-center rounded-xl transition-[opacity,box-shadow] hover:brightness-110 ${tightSpacing ? "" : "gap-1.5"} ${selectable ? "cursor-pointer bg-amber-300/5" : ""} ${subdued ? "opacity-80 hover:opacity-100 focus-within:opacity-100" : ""}`}
       style={{
         width: w + (compact ? 8 : 16),
         background: `linear-gradient(180deg, ${meta.color}55, ${meta.color}24 74%, ${meta.color}3d), #130e16`,
@@ -71,8 +74,8 @@ export function LocationPile({
         data-transfer-anchor={`location:${loc.location}`}
         type={selectable ? "button" : undefined}
         aria-label={selectable ? text("board.select_location", { name }) : undefined}
-        className={`flex w-full shrink-0 items-center justify-center gap-1 px-1 py-1 text-center leading-none ${selectable ? "cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-amber-200" : ""}`}
-        style={{ minHeight: compact ? 36 : HEADER_H }}
+        className={`flex w-full shrink-0 items-center justify-center gap-1 px-1 text-center leading-none ${tightSpacing ? "py-0.5" : "py-1"} ${selectable ? "cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-amber-200" : ""}`}
+        style={{ minHeight: tightSpacing ? 32 : HEADER_H }}
       >
         <span
           className="grid place-items-center rounded-full shrink-0"
@@ -107,9 +110,11 @@ export function LocationPile({
       </HeaderTag>
 
       <div
-        className={`relative w-full rounded-xl ${compact ? "p-1" : "p-2"}`}
+        className={`relative w-full rounded-xl ${compact ? "px-1 pb-1" : "px-2 pb-2"} ${tightSpacing ? "" : "pt-2"}`}
         style={{
-          minHeight: w * 1.4 + 22,
+          minHeight: readable
+            ? (top ? undefined : 48)
+            : w * cardRatioForPortrait(reducedPortrait, portraitScale) + (tightSpacing ? 10 : 22),
           background: "linear-gradient(180deg, #08060970, transparent)",
         }}
       >
@@ -161,8 +166,9 @@ export function LocationPile({
                     faceDown={top.face_down}
                     width={w}
                     readable={readable}
-                    stretchPortrait={alignedCardHeight !== undefined && !top.face_down}
-                    alignedHeight={top.face_down ? undefined : alignedCardHeight}
+                    reducedPortrait={reducedPortrait}
+                    portraitScale={portraitScale}
+                    fitContent={readable}
                     selectable={!!cardAction(top)}
                   />
                 </Zoomable>

@@ -18,6 +18,7 @@ export function PlayerPanel({
   isCurrent,
   handCount,
   compact,
+  roomyCompact,
   large,
   sidebar,
   showTracks,
@@ -27,13 +28,15 @@ export function PlayerPanel({
   isCurrent: boolean;
   handCount: number;
   compact?: boolean;
+  roomyCompact?: boolean;
   large?: boolean;
   sidebar?: boolean;
   showTracks?: boolean;
 }) {
   const text = useText();
   const houseLabel = text("player.house", { name: p.house });
-  const iconSize = compact ? 10 : 13;
+  const compactPips = compact && !roomyCompact;
+  const iconSize = compactPips ? 10 : 13;
   const turnLabel = isSelf ? text("player.your_turn") : text("player.current_turn", { name: p.name });
   const tint = houseColor(p.house, p.seat);
   return (
@@ -67,7 +70,7 @@ export function PlayerPanel({
           title={isCurrent ? turnLabel : p.name}
         />
         <div className={sidebar ? "min-w-0 flex-1" : "contents"}>
-          <span className={`min-w-0 font-display font-bold leading-none ${compact ? "truncate text-xs" : sidebar ? `block wrap-anywhere ${large ? "text-2xl" : "text-lg"}` : "break-words text-[15px]"}`} title={compact ? p.name : undefined}>{p.name}</span>
+          <span className={`min-w-0 font-display font-bold leading-none ${roomyCompact ? "truncate text-sm" : compact ? "truncate text-xs" : sidebar ? `block wrap-anywhere ${large ? "text-2xl" : "text-lg"}` : "break-words text-[15px]"}`} title={compact ? p.name : undefined}>{p.name}</span>
           <span className={`uppercase ${compact ? "min-w-0 truncate text-[9px] leading-none opacity-55" : sidebar ? "mt-1 block text-xs font-semibold tracking-wide" : "text-[10px] tracking-[0.14em] opacity-55"}`} title={compact ? houseLabel : undefined}>
             {houseLabel}
           </span>
@@ -100,7 +103,7 @@ export function PlayerPanel({
               tint={LOCATION.Jupiter.color}
               value={p.fleet}
               maximum={MAX_FLEET}
-              compact={compact}
+              compact={compactPips}
               large={large}
               title={text("board.fleet_token", { name: p.name, position: p.fleet, points: FLEET_TRACK_POINTS[p.fleet] })}
             />
@@ -109,7 +112,7 @@ export function PlayerPanel({
               tint={LOCATION.Institute.color}
               value={p.influence_on_institute}
               maximum={MAX_INFLUENCE}
-              compact={compact}
+              compact={compactPips}
               large={large}
               title={`${text("score.row_influence")} ? ${p.influence_on_institute}`}
             />
@@ -117,7 +120,7 @@ export function PlayerPanel({
         )}
         <Pip
           icon={<HeliumIcon size={iconSize} />}
-          compact={compact}
+          compact={compactPips}
           large={large}
           tint={LOCATION.Mars.color}
           value={p.helium}
@@ -134,7 +137,7 @@ export function PlayerPanel({
           ) : (
             <span className="opacity-60 text-[12px]">🂠</span>
           )}
-          <Counter value={handCount} className={`font-semibold ${compact ? "text-[10px]" : large ? "text-xl" : "text-[13px]"}`} />
+          <Counter value={handCount} className={`font-semibold ${compactPips ? "text-[10px]" : large ? "text-xl" : "text-[13px]"}`} />
         </span>
       </div>
     </motion.div>

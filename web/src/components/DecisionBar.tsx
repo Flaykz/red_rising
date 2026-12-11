@@ -85,6 +85,7 @@ export function DecisionBar({
   sending,
   largeCardChoices,
   boardDeckToken,
+  betweenPlayerPanels,
 }: {
   pending: PendingDecision | null;
   waiting: WaitingOn | null;
@@ -96,12 +97,13 @@ export function DecisionBar({
   sending?: boolean;
   largeCardChoices?: boolean;
   boardDeckToken?: string;
+  betweenPlayerPanels?: boolean;
 }) {
   const text = useText();
   const selectedId = pending?.kind === "deploy_to" ? deploymentCardId(pending.prompt) : undefined;
   const selectedCard = useCard(selectedId && hand.includes(selectedId) ? selectedId : undefined);
   if (pending?.kind === "action") {
-    return <TurnActions key={pending.id} options={pending.options} onAnswer={onAnswer} sending={sending} />;
+    return <TurnActions key={pending.id} options={pending.options} onAnswer={onAnswer} sending={sending} betweenPlayerPanels={betweenPlayerPanels} />;
   }
   // Deliberately not an AnimatePresence swap: `mode="wait"` holds the outgoing
   // prompt on screen until its exit finishes, and a stalled exit means the next
@@ -201,10 +203,12 @@ function TurnActions({
   options,
   onAnswer,
   sending,
+  betweenPlayerPanels,
 }: {
   options: Option[];
   onAnswer: (tokens: string[]) => void;
   sending?: boolean;
+  betweenPlayerPanels?: boolean;
 }) {
   const headingId = useId();
   const tablet = useMediaQuery(TABLET);
@@ -215,10 +219,10 @@ function TurnActions({
     <section
       aria-labelledby={headingId}
       aria-busy={sending}
-      className={`relative z-10 shrink-0 border-y border-amber-300/30 bg-[#1a1014] px-3 ${compact ? "py-1" : "py-2 sm:px-5 sm:py-3"}`}
+      className={`relative z-10 shrink-0 border-y border-amber-300/30 bg-[#1a1014] ${betweenPlayerPanels ? "mx-auto w-fit max-w-full rounded-lg px-2 py-1" : compact ? "px-3 py-1" : "px-3 py-2 sm:px-5 sm:py-3"}`}
     >
       <div className={`mx-auto max-w-3xl ${tablet ? "flex items-center justify-center gap-3" : ""}`}>
-        <div className={mobile ? "sr-only" : `flex flex-wrap items-center justify-center gap-2 ${tablet ? "" : "mb-1.5"}`}>
+        <div className={mobile || betweenPlayerPanels ? "sr-only" : `flex flex-wrap items-center justify-center gap-2 ${tablet ? "" : "mb-1.5"}`}>
           <h2 id={headingId} className={`flex items-center justify-center gap-2 text-center font-display text-sm font-bold text-amber-100 ${compact ? "" : "sm:text-base"}`}>
             <span className="size-1.5 shrink-0 rounded-full bg-amber-300" aria-hidden="true" />
             {text(compact ? "player.your_turn" : "turn.your_choice")}
@@ -317,7 +321,7 @@ function OptionButton({ o, i, large, fullCard, onClick, disabled }: {
   if (large && card) {
     return (
       <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className="rounded-lg ring-1 ring-amber-300/50 enabled:hover:ring-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 disabled:opacity-50">
-        <CardView cardId={card.id} width={144} readable summary={!fullCard} />
+        <CardView cardId={card.id} width={144} readable summary={fullCard ? undefined : "portrait"} />
       </button>
     );
   }

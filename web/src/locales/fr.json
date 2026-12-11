@@ -1,4 +1,9 @@
 {
+  "game.menu": "Menu",
+  "game.display": "Affichage",
+  "game.card_size": "Taille des cartes",
+  "game.portrait_height": "Hauteur des illustrations des lieux",
+  "game.reset_display": "Réinitialiser l’affichage",
   "die.rolled_by": "{name} lance le dé",
   "die.banish": "Bannir la carte du dessus d’un lieu",
   "die.reveal": "Révéler et placer une carte de la pioche",
@@ -135,8 +140,6 @@
   "player.sovereign": "Souverain",
   "player.helium": "Hélium : {count} · {points} PV par cristal",
   "player.hand_count": "Cartes en main : {count}",
-  "board.tracks_short": "Pistes",
-  "board.track_details": "Piste de flotte et influence",
   "board.neutral": "Neutre",
   "board.fleet_token": "{name} · Case {position} · {points} PV",
   "board.influence_token": "{points} PV par jeton · 4 pour la première maison, 2 pour la deuxième, 1 pour les autres",

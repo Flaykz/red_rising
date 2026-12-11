@@ -1,18 +1,18 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useGame, type Creds } from "../store";
 import type { PlayerView } from "../types";
 import { EXCESS_CARD_PENALTY, FLEET_TRACK_POINTS, HAND_SIZE_LIMIT, HELIUM_POINTS, influenceRate, scoreTotal, SOVEREIGN_POINTS } from "../types";
-import { allCards, getCard } from "../cards";
+import { getCard } from "../cards";
 import { GameSocket } from "../ws";
-import { BoardTracks } from "./BoardTracks";
 import { EndConditions } from "./EndConditions";
-import { CARD_RATIO, CardView } from "./CardView";
+import { CardView } from "./CardView";
 import { LocationPile } from "./LocationPile";
 import { PlayerPanel } from "./PlayerPanel";
 import { CardChoicePanel, DecisionBar, usesCardChoicePanel } from "./DecisionBar";
 import { Reckoning } from "./Reckoning";
 import { EventLog } from "./EventLog";
+import { GameMenu, useDisplaySettings } from "./GameMenu";
 import { ReplayBar } from "./ReplayBar";
 import { CardIndex } from "./CardIndex";
 import { CardTransfers } from "./CardTransfers";
@@ -21,10 +21,10 @@ import { useCardZoom, Zoomable } from "./CardZoom";
 import { TurnHerald, useBoardCue } from "./TurnHerald";
 import { Counter } from "./Tokens";
 import { Icon } from "./Icons";
-import { DECK_GOLD, LOCATION } from "../theme";
+import { DECK_GOLD } from "../theme";
 import { useBoardWidth } from "../useBoardScale";
 import { NARROW, TABLET, useMediaQuery, WIDE } from "../useMediaQuery";
-import { LanguagePicker, useLanguage, useText } from "../language";
+import { useText } from "../language";
 
 export function Game({ creds }: { creds: Creds }) {
   const text = useText();
@@ -37,7 +37,7 @@ export function Game({ creds }: { creds: Creds }) {
   const sockRef = useRef<GameSocket | null>(null);
   const boardRef = useRef<HTMLElement>(null);
   const [showIndex, setShowIndex] = useState(false);
-  const [showTracks, setShowTracks] = useState(false);
+  const [display, setDisplay] = useDisplaySettings();
   // Below ~1100px the log costs the board more room than it is worth, so it
   // becomes an overlay you pull open instead of a column that squeezes the table.
   const wide = useMediaQuery(WIDE);
@@ -150,7 +150,13 @@ export function Game({ creds }: { creds: Creds }) {
 
   const yourTurn = !replay && !!live?.pending;
   const hand = view.you.hand;
-  const endConditionsOnRight = scoresOnLeft && view.solo;
+  const scoresBesideActions = tablet && view.solo && view.opponents.length === 1;
+  const roomyActionScores = scoresBesideActions && boardWidth >= 736;
+  const endConditionsUnderDeck = tablet && showBoardDeck;
+  const endConditionsOnRight = !endConditionsUnderDeck && scoresOnLeft && view.solo;
+  const endConditionsAboveBoard = !endConditionsOnRight && !endConditionsUnderDeck;
+  const showPlayerSidebar = !scoresBesideActions || endConditionsAboveBoard;
+  const decisionBelowBoard = mobile || tablet || scoresOnLeft;
 
   const pending = live?.pending;
   const deckOption = !replay && pending?.kind === "complete" ? pending.options.find((option) => option.tag === "deck") : undefined;
@@ -170,16 +176,48 @@ export function Game({ creds }: { creds: Creds }) {
       onUndo={undoChoice}
       sending={awaitingServer}
       largeCardChoices={scoresOnLeft}
+      betweenPlayerPanels={scoresBesideActions}
       boardDeckToken={showBoardDeck ? deckOption?.token : undefined}
     />
   );
 
+  const playerPanel = (
+    <PlayerPanel
+      p={view.you}
+      isSelf
+      isCurrent={view.you.seat === view.current_player_seat}
+      handCount={hand.length}
+      compact={mobile || scoresBesideActions}
+      roomyCompact={roomyActionScores}
+      large={largeReadouts && !scoresBesideActions}
+      sidebar={scoresOnLeft && !scoresBesideActions}
+      showTracks
+    />
+  );
+  const opponentPanels = view.opponents.map((opponent) => (
+    <PlayerPanel
+      key={opponent.seat}
+      p={opponent}
+      isSelf={false}
+      isCurrent={opponent.seat === view.current_player_seat}
+      handCount={opponent.hand_count}
+      compact={mobile || scoresBesideActions}
+      roomyCompact={roomyActionScores}
+      large={largeReadouts && !scoresBesideActions}
+      sidebar={scoresOnLeft && !scoresBesideActions}
+      showTracks
+    />
+  ));
+
+  const choosingOnBoard = cardTokens.size > 0 || locTokens.size > 0;
   const handPanel = (
     <div data-transfer-anchor="own-hand" className="flex shrink-0 flex-col border-t border-white/10 bg-black/30 backdrop-blur-sm">
-      <p className="hidden shrink-0 px-3 pt-1.5 text-center text-[10px] leading-tight text-white/55 sm:block">
-        {text(cardTokens.size || locTokens.size ? "board.inspect_while_choosing" : "board.inspect_hint")}
-      </p>
-      <Hand hand={hand} cardTokens={cardTokens} onPlay={answer} />
+      {!tablet && (
+        <p className="hidden shrink-0 px-3 pt-1.5 text-center text-[10px] leading-tight text-white/55 sm:block">
+          {text(choosingOnBoard ? "board.inspect_while_choosing" : "board.inspect_hint")}
+        </p>
+      )}
+      <Hand hand={hand} cardTokens={cardTokens} onPlay={answer} cardScale={display.cardSize / 100} />
     </div>
   );
 
@@ -210,24 +248,29 @@ export function Game({ creds }: { creds: Creds }) {
           cards={view.banished}
         />
         <span className="flex-1" />
-        <LanguagePicker />
         <ConnDot status={status} />
-        <HeaderBtn onClick={() => setShowIndex(true)} title={text("game.browse_all_112_cards_press")}>
-          {text("game.cards")}
-        </HeaderBtn>
-        {!replay && liveEvents.length > 0 && (
-          <HeaderBtn onClick={() => sockRef.current?.undo()} title={text("game.undo_the_last_action")}>
-            ↺<span className="hidden sm:inline"> {text("game.undo")}</span>
-          </HeaderBtn>
-        )}
-        {!replay && (
-          <HeaderBtn onClick={() => seekReplay(0)} title={text("game.replay_the_game_from_the_start")}>
-            ⏮<span className="hidden sm:inline"> {text("game.replay")}</span>
-          </HeaderBtn>
-        )}
-        <HeaderBtn onClick={() => setLogOpen((v) => !v)} title={text("game.toggle_the_game_log")}>
-          {showLog ? text("game.hide_log") : text("game.log")}
-        </HeaderBtn>
+        <GameMenu settings={display} onChange={setDisplay}>
+          {(closeMenu) => (
+            <>
+              <HeaderBtn onClick={() => { closeMenu(); setShowIndex(true); }} title={text("game.browse_all_112_cards_press")}>
+                {text("game.cards")}
+              </HeaderBtn>
+              {!replay && liveEvents.length > 0 && (
+                <HeaderBtn onClick={() => { closeMenu(); sockRef.current?.undo(); }} title={text("game.undo_the_last_action")}>
+                  {text("game.undo")}
+                </HeaderBtn>
+              )}
+              {!replay && (
+                <HeaderBtn onClick={() => { closeMenu(); void seekReplay(0); }} title={text("game.replay_the_game_from_the_start")}>
+                  {text("game.replay")}
+                </HeaderBtn>
+              )}
+              <HeaderBtn onClick={() => { closeMenu(); setLogOpen((v) => !v); }} title={text("game.toggle_the_game_log")}>
+                {logOpen ? text("game.hide_log") : text("game.log")}
+              </HeaderBtn>
+            </>
+          )}
+        </GameMenu>
       </header>
 
       {replay && (
@@ -241,49 +284,16 @@ export function Game({ creds }: { creds: Creds }) {
 
       <div className="flex-1 flex min-h-0">
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto thin-scroll min-[1440px]:grid min-[1440px]:grid-cols-[14rem_minmax(0,1fr)] min-[1440px]:overflow-hidden min-[1920px]:grid-cols-[clamp(18rem,15vw,24rem)_minmax(0,1fr)]">
-          <aside className="grid shrink-0 grid-cols-2 items-stretch gap-1.5 px-2 py-1.5 sm:flex sm:gap-2 sm:px-4 sm:max-[1440px]:flex-wrap sm:max-[1440px]:justify-center min-[1440px]:flex-col min-[1440px]:overflow-y-auto min-[1440px]:border-r min-[1440px]:border-white/10 min-[1440px]:bg-black/30 min-[1440px]:p-3 thin-scroll">
-            {view.opponents.map((o) => (
-              <PlayerPanel
-                key={o.seat}
-                p={o}
-                isSelf={false}
-                isCurrent={o.seat === view.current_player_seat}
-                handCount={o.hand_count}
-                compact={mobile}
-                large={largeReadouts}
-                sidebar={scoresOnLeft}
-                showTracks
-              />
-            ))}
-            <PlayerPanel
-              p={view.you}
-              isSelf
-              isCurrent={view.you.seat === view.current_player_seat}
-              handCount={hand.length}
-              compact={mobile}
-              large={largeReadouts}
-              sidebar={scoresOnLeft}
-              showTracks
-            />
-            <div className="col-span-2 flex min-w-0 justify-center gap-1.5 sm:contents min-[1440px]:flex min-[1440px]:flex-col min-[1440px]:gap-2">
-              {!endConditionsOnRight && <EndConditions view={view} compact={mobile} large={largeReadouts} />}
-              <button
-                type="button"
-                aria-label={text("board.track_details")}
-                aria-expanded={showTracks}
-                aria-controls="board-track-details"
-                onClick={() => setShowTracks((open) => !open)}
-                className="flex min-w-14 flex-col items-center justify-center gap-1 rounded-xl bg-black/35 px-2 text-xs font-semibold text-amber-200 ring-1 ring-inset ring-white/10 hover:ring-amber-300/50 focus-visible:outline-2 focus-visible:outline-amber-200 aria-expanded:ring-amber-300/50 min-[1440px]:min-h-9 min-[1440px]:flex-row min-[1440px]:gap-2"
-              >
-                <span className="flex items-center gap-1" aria-hidden="true">
-                  <Icon name="Jupiter" size={14} style={{ color: LOCATION.Jupiter.color }} />
-                  <Icon name="Institute" size={14} style={{ color: LOCATION.Institute.color }} />
-                </span>
-                {text("board.tracks_short")}
-              </button>
-            </div>
-          </aside>
-          <main ref={boardRef} tabIndex={-1} className="flex min-w-0 shrink-0 flex-col min-[1440px]:overflow-y-auto thin-scroll">
+          {showPlayerSidebar && <aside className="grid shrink-0 grid-cols-2 items-stretch gap-1.5 px-2 py-1.5 sm:flex sm:gap-2 sm:px-4 sm:max-[1440px]:flex-wrap sm:max-[1440px]:justify-center min-[1440px]:flex-col min-[1440px]:overflow-y-auto min-[1440px]:border-r min-[1440px]:border-white/10 min-[1440px]:bg-black/30 min-[1440px]:p-3 thin-scroll">
+            {!scoresBesideActions && opponentPanels}
+            {!scoresBesideActions && playerPanel}
+            {endConditionsAboveBoard && (
+              <div className="col-span-2 flex min-w-0 justify-center sm:contents min-[1440px]:flex min-[1440px]:flex-col">
+                <EndConditions view={view} compact={mobile} large={largeReadouts} />
+              </div>
+            )}
+          </aside>}
+          <main ref={boardRef} tabIndex={-1} className={`flex min-w-0 shrink-0 flex-col min-[1440px]:overflow-y-auto thin-scroll ${showPlayerSidebar ? "" : "min-[1440px]:col-span-2"}`}>
             {view.opponents.map((opponent) => {
               const cards = opponent.final_hand;
               return cards?.length ? (
@@ -297,16 +307,15 @@ export function Game({ creds }: { creds: Creds }) {
               ) : null;
             })}
 
-            {/* Shared board spaces first — the two tracks both players read off the
-                same way — then the locations themselves. */}
-            <div id="board-track-details" hidden={!showTracks} className="shrink-0">
-              {showTracks && <BoardTracks view={view} compact />}
-            </div>
-            {!scoresOnLeft && decision}
+            {!decisionBelowBoard && decision}
             <Board
               boardRef={boardWidthRef}
               contentWidth={boardWidth}
               showDeck={showBoardDeck}
+              belowDeck={endConditionsUnderDeck && <EndConditions view={view} compact vertical />}
+              reducedPortrait={tablet || mobile}
+              cardScale={display.cardSize / 100}
+              portraitScale={display.portraitHeight / 100}
               locations={view.locations}
               locTokens={locTokens}
               cardTokens={cardTokens}
@@ -315,7 +324,15 @@ export function Game({ creds }: { creds: Creds }) {
               onSelect={(t) => answer([t])}
             />
             <div className="shrink-0 min-[1440px]:mt-auto">
-              {scoresOnLeft && decision}
+              {scoresBesideActions ? (
+                <div className={`grid items-center justify-center gap-2 px-2 py-1 ${roomyActionScores
+                  ? "grid-cols-[minmax(12rem,14rem)_minmax(0,28rem)_minmax(12rem,14rem)]"
+                  : "grid-cols-[minmax(7rem,10rem)_minmax(0,28rem)_minmax(7rem,10rem)]"}`}>
+                  {playerPanel}
+                  <div className="min-w-0">{decision}</div>
+                  {opponentPanels}
+                </div>
+              ) : decisionBelowBoard && decision}
               {handPanel}
             </div>
 
@@ -409,6 +426,10 @@ function Board({
   boardRef,
   contentWidth,
   showDeck,
+  belowDeck,
+  reducedPortrait,
+  cardScale,
+  portraitScale,
   locations,
   locTokens,
   cardTokens,
@@ -419,6 +440,10 @@ function Board({
   boardRef: React.Ref<HTMLDivElement>;
   contentWidth: number;
   showDeck: boolean;
+  belowDeck?: ReactNode;
+  reducedPortrait: boolean;
+  cardScale: number;
+  portraitScale: number;
   locations: PlayerView["locations"];
   locTokens: Map<string, string>;
   cardTokens: Map<string, string>;
@@ -433,33 +458,33 @@ function Board({
   const cols = showDeck ? locations.length : 2;
   const deckWidth = 84;
   const locationWidth = contentWidth - (showDeck ? deckWidth + gap : 0);
-  const width = Math.max(70, Math.min(248, Math.floor((locationWidth - gap * (cols - 1)) / cols) - lanePad));
+  const availableWidth = Math.floor((locationWidth - gap * (cols - 1)) / cols) - lanePad;
+  const width = Math.max(70, Math.min(availableWidth, Math.round(Math.min(248, availableWidth) * cardScale)));
   const columns = showDeck ? `repeat(2, max-content) ${deckWidth}px repeat(2, max-content)` : `repeat(${cols}, max-content)`;
-  const language = useLanguage();
-  const measurementKey = `${language}:${width}`;
-  const [measurement, setMeasurement] = useState<{ key: string; height: number }>();
-  const cardHeight = measurement?.key === measurementKey ? measurement.height : width * CARD_RATIO;
 
   return (
     <div
       ref={boardRef}
       className="flex shrink-0 justify-center px-2 py-2 sm:px-4"
     >
-      {contentWidth > 0 && (
-        <CatalogCardHeight key={measurementKey} width={width} measurementKey={measurementKey} onMeasure={setMeasurement} />
-      )}
       <div
-        className="grid items-stretch justify-center"
+        className="grid items-start justify-center"
         style={{ gridTemplateColumns: columns, gap }}
       >
         {locations.map((loc) => (
           <Fragment key={loc.location}>
-            {showDeck && loc.location === "Luna" && <BoardDeck count={deckCount} onSelect={deckAction} />}
+            {showDeck && loc.location === "Luna" && (
+              <div className="flex min-w-0 flex-col gap-2 self-start">
+                <BoardDeck count={deckCount} onSelect={deckAction} />
+                {belowDeck}
+              </div>
+            )}
             <LocationPile
               loc={loc}
               width={width}
               readable
-              alignedCardHeight={cardHeight}
+              reducedPortrait={reducedPortrait}
+              portraitScale={portraitScale}
               compact={mobile}
               subdued={locTokens.size > 0 && !locTokens.has(loc.location) && !loc.cards.some((card) => card.card_id && cardTokens.has(card.card_id))}
               selectable={locTokens.has(loc.location)}
@@ -470,44 +495,6 @@ function Board({
               }}
             />
           </Fragment>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function CatalogCardHeight({ width, measurementKey, onMeasure }: {
-  width: number;
-  measurementKey: string;
-  onMeasure: (measurement: { key: string; height: number }) => void;
-}) {
-  const catalog = useRef<HTMLDivElement>(null);
-  const [done, setDone] = useState(false);
-  const cards = useMemo(() => allCards(), []);
-
-  useLayoutEffect(() => {
-    const element = catalog.current;
-    if (!element) return;
-
-    const measure = () => {
-      const heights = Array.from(element.children, (card) => card.getBoundingClientRect().height);
-      onMeasure({ key: measurementKey, height: Math.ceil(Math.max(width * CARD_RATIO, ...heights)) });
-    };
-    measure();
-    // Font loading can change wrapping even when the card width stays the same.
-    void document.fonts.ready.then(() => {
-      if (!element.isConnected) return;
-      measure();
-      setDone(true);
-    });
-  }, [measurementKey, onMeasure, width]);
-
-  if (done) return null;
-  return (
-    <div aria-hidden="true" inert className="pointer-events-none invisible fixed top-0 left-0 size-0 overflow-hidden">
-      <div ref={catalog} className="flex flex-col" style={{ width }}>
-        {cards.map((card) => (
-          <CardView key={card.id} cardId={card.id} width={width} readable stretchPortrait measureOnly />
         ))}
       </div>
     </div>
@@ -563,18 +550,20 @@ function Hand({
   hand,
   cardTokens,
   onPlay,
+  cardScale,
 }: {
   hand: string[];
   cardTokens: Map<string, string>;
   onPlay: (tokens: string[]) => void;
+  cardScale: number;
 }) {
   const mobile = useMediaQuery(NARROW);
   const { ref, contentWidth } = useBoardWidth();
-  const fullCardWidth = mobile ? 176 : 216;
+  const fullCardWidth = Math.round((mobile ? 176 : 216) * cardScale);
   const gap = 8;
   const fullHandWidth = hand.length * fullCardWidth + Math.max(0, hand.length - 1) * gap;
   const summary = contentWidth > 0 && fullHandWidth > contentWidth;
-  const width = summary ? Math.min(192, fullCardWidth) : fullCardWidth;
+  const width = summary ? Math.min(Math.round(192 * cardScale), fullCardWidth) : fullCardWidth;
   return (
     <div
       ref={ref}
@@ -616,7 +605,7 @@ function Hand({
                   width={width}
                   readable
                   stretchPortrait={!summary}
-                  summary={summary}
+                  summary={summary ? "abilities" : undefined}
                   selectable={!!token}
                 />
               </Zoomable>
