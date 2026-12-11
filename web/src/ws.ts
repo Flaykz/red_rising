@@ -18,16 +18,18 @@ export class GameSocket {
     useGame.getState().setStatus("connecting");
     const ws = new WebSocket(url);
     this.ws = ws;
+    let firstView = true;
 
     ws.onopen = () => {
       this.retry = 0;
       useGame.getState().setStatus("open");
     };
     ws.onmessage = (ev) => {
+      if (this.closedByUs || this.ws !== ws) return;
       const msg = JSON.parse(ev.data);
       if (msg.type === "view") {
-        useGame.getState().setView(msg.view);
-        if (msg.events) useGame.getState().applyEvents(msg.events, !!msg.reset);
+        useGame.getState().applyView(msg.view, msg.events, firstView || !!msg.reset);
+        firstView = false;
         useGame.getState().setError(null);
       } else if (msg.type === "error") {
         useGame.getState().setError(msg.message);

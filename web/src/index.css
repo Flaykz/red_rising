@@ -190,3 +190,60 @@ body::before {
     translate: 0 -14px;
   }
 }
+
+/* Double orbit etched into the central deck's brass face. */
+.central-card-back {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  border: 1px solid #fff0ab;
+  border-radius: .35rem;
+  background: radial-gradient(circle at center, #613817 0 7%, transparent 9%),
+    repeating-linear-gradient(135deg, #ffffff19 0 1px, transparent 1px 5px),
+    linear-gradient(150deg, #fff0a3, #edbf46 55%, #ad711c);
+  box-shadow: 2px 2px #a96d25, 3px 3px #f7d373, 5px 5px #804c1a, 6px 6px #e3ae51;
+}
+
+.central-card-back::before,
+.central-card-back::after {
+  content: "";
+  position: absolute;
+  inset: 20% 29%;
+  border: 1px solid #724219;
+  border-radius: 50%;
+  transform: rotate(38deg);
+}
+
+.central-card-back::after { transform: rotate(-38deg); }
+
+.central-card-back--empty {
+  background: transparent;
+  box-shadow: none;
+  opacity: .45;
+}
+
+.central-card-back--empty::before,
+.central-card-back--empty::after { display: none; }
+
+.card-zoom-banner:has(> [data-card-inspector]) [data-card-banner] {
+  padding-inline-end: 19px;
+}
+
+.card-zoom-banner:has([data-card-banner]) > [data-card-inspector] {
+  width: 16px;
+  height: 16px;
+}
+
+.card-zoom-banner:has([data-card-banner]) > [data-card-inspector] svg {
+  width: 10px;
+  height: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .board-cue { animation: board-cue-in 180ms ease-out both; }
+  @keyframes board-cue-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}

@@ -113,10 +113,14 @@ function placeName(name: string, text: Translate) {
   return name === "Institute" || name === "The Institute" ? text("board.institute") : name;
 }
 
+export function deploymentCardId(prompt: string): string | undefined {
+  return /^Deploy ([a-z0-9.-]+) where\?$/.exec(prompt)?.[1];
+}
+
 export function decisionPrompt(prompt: string, text: Translate): string {
   const key = PROMPTS.get(prompt);
   if (key) return text(key);
-  if (/^Deploy [a-z0-9.-]+ where\?$/.test(prompt)) return text("turn.deploy_to");
+  if (deploymentCardId(prompt)) return text("turn.deploy_to");
   for (const [pattern, key] of PROMPT_PATTERNS) {
     const match = pattern.exec(prompt);
     if (match) {

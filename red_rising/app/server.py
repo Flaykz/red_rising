@@ -104,7 +104,12 @@ def replay(game_id: str, seat: str, token: str, step: int):
     from .views import redact
 
     view = redact(
-        engine.state, seat, pending=None, last_seq=len(engine.events), scores=engine.scores
+        engine.state,
+        seat,
+        pending=None,
+        last_seq=len(engine.events),
+        scores=engine.scores,
+        solo=session.solo,
     )
     events = [redact_event(e, seat) for e in engine.events]
     return JSONResponse(

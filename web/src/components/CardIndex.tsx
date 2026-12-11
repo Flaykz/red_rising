@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { allCards } from "../cards";
-import { CASTE, casteGradient, caste } from "../theme";
+import { casteGradient, caste } from "../theme";
 import { CardFull } from "./CardZoom";
 import { colorLabel, useLanguage, useText } from "../language";
 
@@ -16,9 +16,13 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
   const [color, setColor] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
+  const catalog = useMemo(() => allCards(language), [language]);
+  const castes = useMemo(() => [...new Set(catalog.map((card) => card.color))]
+    .sort((a, b) => colorLabel(a, language).localeCompare(colorLabel(b, language), language)), [catalog, language]);
+
   const cards = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return allCards(language)
+    return catalog
       .filter((c) => !color || c.color === color)
       .filter((c) => {
         if (!needle) return true;
@@ -36,7 +40,7 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
         return hay.includes(needle);
       })
       .sort((a, b) => a.name.localeCompare(b.name, language));
-  }, [q, color, language]);
+  }, [q, color, catalog, language]);
 
   useEffect(() => {
     if (!open) return;
@@ -74,7 +78,7 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
                 className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-black/50 border border-white/10 text-sm outline-none focus:border-amber-400/60"
               />
               <span className="text-xs opacity-45 tabular-nums hidden sm:block">
-                {cards.length}/112
+                {cards.length}/{catalog.length}
               </span>
               <button
                 onClick={onClose}
@@ -86,7 +90,7 @@ export function CardIndex({ open, onClose }: { open: boolean; onClose: () => voi
 
             <div className="flex gap-1.5 px-4 py-2 overflow-x-auto thin-scroll shrink-0">
               <Chip active={!color} onClick={() => setColor(null)} label={text("cardIndex.all")} />
-              {Object.keys(CASTE).map((k) => (
+              {castes.map((k) => (
                 <Chip
                   key={k}
                   active={color === k}
@@ -194,6 +198,8 @@ function Chip({
 }) {
   return (
     <button
+      type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wide transition ${
         active ? "bg-amber-400 text-black" : "bg-white/6 hover:bg-white/12 opacity-80"

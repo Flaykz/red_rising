@@ -55,6 +55,7 @@ export function Pip({
   suffix,
   maximum,
   compact,
+  large,
 }: {
   icon: React.ReactNode;
   tint: string;
@@ -63,15 +64,16 @@ export function Pip({
   suffix?: string;
   maximum?: number | null;
   compact?: boolean;
+  large?: boolean;
 }) {
   return (
     <span
       title={title}
-      className={`inline-flex shrink-0 items-center rounded-md leading-none ${compact ? "gap-0.5 px-px py-0.5" : "gap-1 px-1.5 py-0.5"}`}
+      className={`inline-flex shrink-0 items-center rounded-md leading-none ${compact ? "gap-0.5 px-px py-0.5" : large ? "gap-2 px-2 py-1.5" : "gap-1 px-1.5 py-0.5"}`}
       style={{ background: `${tint}18`, boxShadow: `inset 0 0 0 1px ${tint}33` }}
     >
-      <span className={compact ? "[&>svg]:size-2.5" : undefined} style={{ color: tint, display: "grid", placeItems: "center" }}>{icon}</span>
-      <span className={compact ? "text-[10px]" : "text-[13px]"}>
+      <span className={compact ? "[&>svg]:size-2.5" : large ? "[&>svg]:size-5" : undefined} style={{ color: tint, display: "grid", placeItems: "center" }}>{icon}</span>
+      <span className={compact ? "text-[10px]" : large ? "text-xl" : "text-[13px]"}>
         {maximum === undefined ? (
           <EndProgress value={value} />
         ) : (
@@ -81,7 +83,7 @@ export function Pip({
           </span>
         )}
       </span>
-      {suffix && <span className="text-[10px] opacity-50">{suffix}</span>}
+      {suffix && <span className={large ? "text-sm opacity-80" : "text-[10px] opacity-50"}>{suffix}</span>}
     </span>
   );
 }

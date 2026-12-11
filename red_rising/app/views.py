@@ -85,6 +85,7 @@ class PlayerView(BaseModel):
     """Everything one seat is allowed to see. The whole client renders from this."""
 
     game_id: str
+    solo: bool = False
     seat: str
     turn_number: int
     current_player_seat: str | None
@@ -147,6 +148,7 @@ def redact(
     pending: PendingDecision | None,
     last_seq: int,
     scores: dict[str, ScoreBreakdown] | None = None,
+    solo: bool = False,
 ) -> PlayerView:
     me = state.player(viewer)
 
@@ -195,6 +197,7 @@ def redact(
 
     return PlayerView(
         game_id=state.game_id,
+        solo=solo,
         seat=viewer,
         turn_number=state.turn_number,
         current_player_seat=state.players[state.current_player_index].seat,

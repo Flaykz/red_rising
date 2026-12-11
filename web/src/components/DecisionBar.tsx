@@ -1,17 +1,77 @@
 import { NARROW, TABLET, useMediaQuery } from "../useMediaQuery";
 import { motion } from "framer-motion";
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import type { LocationView, Option, PendingDecision, WaitingOn } from "../types";
 import { useCard } from "../cards";
 import { caste, LOCATION, portrait } from "../theme";
 import { Icon, LOCATION_ICON } from "./Icons";
 import { useText } from "../language";
-import { decisionPrompt, useDecisionOptionLabel } from "../decisionText";
+import { decisionPrompt, deploymentCardId, useDecisionOptionLabel } from "../decisionText";
+import { CardView } from "./CardView";
 
 const ACTIONS = {
   lead: { label: "turn.lead", detail: "turn.lead_detail", icon: "Deploy" },
   scout: { label: "turn.scout", detail: "turn.scout_detail", icon: "Deck" },
 } as const;
+
+export function usesCardChoicePanel(pending: PendingDecision | null | undefined, hand: readonly string[]) {
+  return pending?.kind === "card" && pending.max_choices === 1 && pending.options.length > 1 &&
+    pending.options.every((option) => option.card_id && !option.location && !hand.includes(option.card_id));
+}
+
+export function CardChoicePanel({
+  pending, onAnswer, onUndo, sending, error,
+}: {
+  pending: PendingDecision;
+  onAnswer: (tokens: string[]) => void;
+  onUndo?: () => void;
+  sending: boolean;
+  error: string | null;
+}) {
+  const text = useText();
+  const titleId = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+
+  useLayoutEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  useLayoutEffect(() => {
+    title.current?.focus({ preventScroll: true });
+  }, [sending]);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onCancel={(event) => event.preventDefault()}
+      className="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-3xl overflow-hidden rounded-xl border border-amber-300/45 bg-[#1a1014] text-[#f4ece7] shadow-2xl backdrop:bg-black/55"
+    >
+      <div className="flex max-h-[calc(100dvh-1.5rem-2px)] flex-col">
+        <header className="shrink-0 border-b border-white/10 px-4 py-3 sm:px-6">
+          <h2 ref={title} id={titleId} tabIndex={-1} className="font-display text-base font-bold text-amber-100">
+            {decisionPrompt(pending.prompt, text)}
+          </h2>
+          <div role="status" className="text-xs text-amber-100/75">
+            {sending && text("decisionBar.sending_progress")}
+          </div>
+          {error && !sending && <p role="alert" className="text-xs text-red-200">{error}</p>}
+        </header>
+        <div aria-busy={sending} className="thin-scroll flex min-h-0 flex-wrap justify-center gap-3 overflow-y-auto overscroll-contain p-4">
+          {pending.options.map((option, index) => (
+            <OptionButton key={option.token} o={option} i={index} large fullCard disabled={sending} onClick={() => onAnswer([option.token])} />
+          ))}
+        </div>
+        {(pending.min_choices === 0 || onUndo) && (
+          <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-white/10 px-4 py-2 sm:px-6">
+            {onUndo && <UndoButton onClick={onUndo} disabled={sending} />}
+            {pending.min_choices === 0 && <DeclineButton i={0} disabled={sending} onClick={() => onAnswer([])} />}
+          </footer>
+        )}
+      </div>
+    </dialog>
+  );
+}
 
 // The bar keeps the prompt visible and gives buttons to choices that cannot
 // already be selected in the hand or on the location track.
@@ -23,6 +83,8 @@ export function DecisionBar({
   onAnswer,
   onUndo,
   sending,
+  largeCardChoices,
+  boardDeckToken,
 }: {
   pending: PendingDecision | null;
   waiting: WaitingOn | null;
@@ -32,8 +94,12 @@ export function DecisionBar({
   onUndo?: () => void;
   /** An answer is in flight for this decision; the options should go quiet. */
   sending?: boolean;
+  largeCardChoices?: boolean;
+  boardDeckToken?: string;
 }) {
   const text = useText();
+  const selectedId = pending?.kind === "deploy_to" ? deploymentCardId(pending.prompt) : undefined;
+  const selectedCard = useCard(selectedId && hand.includes(selectedId) ? selectedId : undefined);
   if (pending?.kind === "action") {
     return <TurnActions key={pending.id} options={pending.options} onAnswer={onAnswer} sending={sending} />;
   }
@@ -44,10 +110,12 @@ export function DecisionBar({
   // without ever gating the new prompt on the old one leaving.
   if (pending) {
     const options = pending.options.filter((option) =>
+      option.token !== boardDeckToken &&
       !(option.card_id && hand.includes(option.card_id)) &&
       !(option.location && locations.some((location) => location.location === option.location)),
     );
     const canDecline = pending.min_choices === 0;
+    const showCardChoices = largeCardChoices && options.length > 1 && options.every((option) => option.card_id);
     return (
       <div
         className="shrink-0 border-t border-amber-400/45 bg-gradient-to-t from-[#1a0d10] to-[#12080b]/95 backdrop-blur px-3 sm:px-4 py-2.5"
@@ -60,10 +128,21 @@ export function DecisionBar({
           transition={{ type: "spring", stiffness: 420, damping: 34 }}
         >
           <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-300 pulse-ring shrink-0" />
-            <span className="font-display text-[13px] font-bold tracking-wide text-amber-200">
-              {decisionPrompt(pending.prompt, text)}
-            </span>
+            <div role="status" className="flex min-w-0 items-center justify-center gap-2">
+              {selectedCard ? (
+                <span className="flex shrink-0 items-center gap-1.5 rounded-md border border-amber-300/30 bg-white/5 p-1 pr-2 text-left">
+                  <img src={portrait(selectedCard.id)} alt="" className="size-9 shrink-0 rounded object-cover object-top" />
+                  <span className="max-w-24 text-xs font-semibold leading-tight text-amber-100 sm:max-w-40">
+                    {selectedCard.name}
+                  </span>
+                </span>
+              ) : (
+                <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-amber-300 pulse-ring shrink-0" />
+              )}
+              <span className="font-display text-[13px] font-bold tracking-wide text-amber-200">
+                {decisionPrompt(pending.prompt, text)}
+              </span>
+            </div>
             {onUndo && <UndoButton onClick={onUndo} disabled={sending} />}
             {sending && <span className="text-[11px] opacity-50">{text("decisionBar.sending_progress")}</span>}
             {pending.max_choices > 1 && (
@@ -78,7 +157,7 @@ export function DecisionBar({
               style={{ opacity: sending ? 0.4 : 1, pointerEvents: sending ? "none" : undefined }}
             >
               {options.map((o, i) => (
-                <OptionButton key={o.token} o={o} i={i} onClick={() => onAnswer([o.token])} />
+                <OptionButton key={o.token} o={o} i={i} large={showCardChoices} onClick={() => onAnswer([o.token])} />
               ))}
               {canDecline && <DeclineButton i={options.length} onClick={() => onAnswer([])} />}
             </div>
@@ -198,7 +277,7 @@ function UndoButton({ onClick, disabled }: { onClick: () => void; disabled?: boo
 
 // Declining is not one of the game's choices, so it does not take a caste tint —
 // it reads as the way out of the prompt rather than another thing to pick.
-function DeclineButton({ i, onClick }: { i: number; onClick: () => void }) {
+function DeclineButton({ i, onClick, disabled }: { i: number; onClick: () => void; disabled?: boolean }) {
   const text = useText();
   return (
     <motion.button
@@ -208,7 +287,9 @@ function DeclineButton({ i, onClick }: { i: number; onClick: () => void }) {
       whileHover={{ y: -2 }}
       whileTap={{ scale: 0.96 }}
       onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-none transition-colors"
+      type="button"
+      disabled={disabled}
+      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-none transition-colors focus-visible:outline-2 focus-visible:outline-amber-200 disabled:opacity-50"
       style={{
         background: "rgba(255,255,255,.05)",
         boxShadow: "inset 0 0 0 1px rgba(255,255,255,.22)",
@@ -220,11 +301,26 @@ function DeclineButton({ i, onClick }: { i: number; onClick: () => void }) {
   );
 }
 
-function OptionButton({ o, i, onClick }: { o: Option; i: number; onClick: () => void }) {
+function OptionButton({ o, i, large, fullCard, onClick, disabled }: {
+  o: Option;
+  i: number;
+  large?: boolean;
+  fullCard?: boolean;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
   const card = useCard(o.card_id);
   const label = useDecisionOptionLabel(o);
   const locMeta = o.location ? LOCATION[o.location] : undefined;
   const tint = card ? caste(card.color).base : (locMeta?.color ?? "#e8bc55");
+
+  if (large && card) {
+    return (
+      <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className="rounded-lg ring-1 ring-amber-300/50 enabled:hover:ring-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 disabled:opacity-50">
+        <CardView cardId={card.id} width={144} readable summary={!fullCard} />
+      </button>
+    );
+  }
 
   const inner = card ? (
     <>
@@ -254,6 +350,8 @@ function OptionButton({ o, i, onClick }: { o: Option; i: number; onClick: () => 
       whileHover={{ y: -2 }}
       whileTap={{ scale: 0.96 }}
       onClick={onClick}
+      type="button"
+      disabled={disabled}
       className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] leading-none transition-colors"
       style={{
         background: `linear-gradient(${tint}22, ${tint}11)`,

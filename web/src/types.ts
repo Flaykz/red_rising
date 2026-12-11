@@ -132,6 +132,7 @@ export interface ScoreBreakdown {
 }
 export interface PlayerView {
   game_id: string;
+  solo: boolean;
   seat: string;
   turn_number: number;
   current_player_seat: string | null;

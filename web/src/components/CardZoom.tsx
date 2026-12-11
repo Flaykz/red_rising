@@ -12,10 +12,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { useCard } from "../cards";
-import { colorLabel, useLanguage, useText } from "../language";
-import { caste, casteGradient, portrait } from "../theme";
+import { allCards, useCard } from "../cards";
+import { useLanguage, useText } from "../language";
+import { caste, portrait } from "../theme";
 import { Icon } from "./Icons";
+import { CardBanner, DeployBanner } from "./CardView";
 import { RichText } from "./RichText";
 
 // Hover temporarily expands a card above the board. The inspector stays open
@@ -44,7 +45,7 @@ export function useCardZoom(): ZoomApi {
 }
 
 const PEEK_DELAY = 260;
-const PEEK_W = 250;
+const PEEK_W = 320;
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_MOVE_PX = 10;
 
@@ -159,7 +160,7 @@ export function Zoomable({
   const inspectLabel = text("board.inspect_card", { name });
   return (
     <div
-      className={`relative ${className ?? ""}`}
+      className={`relative ${overlap ? "" : "card-zoom-banner"} ${className ?? ""}`}
       onPointerDown={(event) => {
         if (!event.isPrimary) return;
         cancelHold();
@@ -243,39 +244,59 @@ export function Zoomable({
 
 // A portal escapes the board's overflow without moving its cards.
 function PeekLayer({ peeked }: { peeked: HoverCard | null }) {
-  if (!peeked) return null;
-  return createPortal(<Peek key={peeked.sourceId} {...peeked} />, document.body);
+  const language = useLanguage();
+  const [height, setHeight] = useState(0);
+  const catalog = useRef<HTMLDivElement>(null);
+  const cards = useMemo(() => allCards(), []);
+
+  useLayoutEffect(() => {
+    const element = catalog.current;
+    if (!element) return;
+    const measure = () => setHeight(Math.ceil(element.getBoundingClientRect().height));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [language]);
+
+  return createPortal(
+    <>
+      <div aria-hidden="true" inert className="pointer-events-none invisible fixed top-0 left-0 size-0 overflow-hidden">
+        <div ref={catalog} className="grid items-start" style={{ width: PEEK_W }}>
+          {cards.map(({ id }) => (
+            <div key={id} className="col-start-1 row-start-1">
+              <CardFull cardId={id} width={PEEK_W} measureOnly />
+            </div>
+          ))}
+        </div>
+      </div>
+      {peeked && height > 0 && <Peek key={peeked.sourceId} {...peeked} height={height} />}
+    </>,
+    document.body,
+  );
 }
 
-function Peek({ id, rect }: HoverCard) {
-  const width = Math.min(window.innerWidth - 16, Math.max(PEEK_W, rect.width + 24));
-  const card = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(0);
-  useLayoutEffect(() => {
-    setHeight(card.current?.offsetHeight ?? 0);
-  }, [width]);
+function Peek({ id, rect, height }: HoverCard & { height: number }) {
+  const scale = Math.min(1, (window.innerWidth - 16) / PEEK_W, (window.innerHeight - 16) / height);
+  const width = PEEK_W * scale;
+  const visibleHeight = height * scale;
   const left = Math.max(8, Math.min(rect.left + (rect.width - width) / 2, window.innerWidth - width - 8));
-  const top = Math.max(8, Math.min(rect.top + (rect.height - height) / 2, window.innerHeight - height - 8));
+  const top = Math.max(8, Math.min(rect.top + (rect.height - visibleHeight) / 2, window.innerHeight - visibleHeight - 8));
 
   return (
     <div
       aria-hidden="true"
       inert
       className="fixed z-[80] pointer-events-none"
-      style={{ left, top, visibility: height ? undefined : "hidden" }}
+      style={{ left, top, width, height: visibleHeight }}
     >
       <motion.div
-        key={height === 0 ? "measure" : "expand"}
-        ref={card}
-        initial={height ? {
-          x: rect.left - left, y: rect.top - top,
-          scaleX: rect.width / width, scaleY: rect.height / height,
-        } : false}
-        animate={{ x: 0, y: 0, scaleX: 1, scaleY: 1 }}
-        transition={{ type: "spring", stiffness: 480, damping: 36 }}
-        style={{ originX: 0, originY: 0, filter: "drop-shadow(0 1.5rem 2.5rem rgba(0,0,0,.75))" }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.12 }}
+        style={{ width: PEEK_W, scale, originX: 0, originY: 0, filter: "drop-shadow(0 1.5rem 2.5rem rgba(0,0,0,.75))" }}
       >
-        <CardFull cardId={id} width={width} />
+        <CardFull cardId={id} width={PEEK_W} minHeight={height} />
       </motion.div>
     </div>
   );
@@ -287,13 +308,16 @@ export function CardFull({
   cardId,
   width = 300,
   onCardRef,
+  minHeight,
+  measureOnly,
 }: {
   cardId: string;
   width?: number;
   onCardRef?: (id: string) => void;
+  minHeight?: number;
+  measureOnly?: boolean;
 }) {
   const card = useCard(cardId);
-  const language = useLanguage();
   const text = useText();
   if (!card) return null;
   const c = caste(card.color);
@@ -301,21 +325,23 @@ export function CardFull({
 
   return (
     <div
-      className="rounded-xl overflow-hidden"
+      className={`rounded-xl overflow-hidden ${minHeight ? "flex flex-col" : ""}`}
       style={{
         width,
+        minHeight,
         fontSize: fs,
         background: "linear-gradient(#1a1216, #0d0809)",
         boxShadow: `inset 0 0 0 0.1em ${c.base}66, inset 0 0 1.4em rgba(0,0,0,.8)`,
       }}
     >
-      <div className="relative" style={{ height: "9.6em" }}>
-        <img
+      <CardBanner name={card.name} color={card.color} value={card.core_value} />
+      <div className={`relative ${minHeight ? "flex-1" : ""}`} style={{ minHeight: "9.6em" }}>
+        {!measureOnly && <img
           src={portrait(card.id)}
           alt={card.name}
-          className="w-full h-full object-cover"
+          className="absolute inset-0 w-full h-full object-cover"
           style={{ objectPosition: "50% 20%" }}
-        />
+        />}
         <div
           className="absolute inset-0"
           style={{
@@ -323,45 +349,15 @@ export function CardFull({
             background: `linear-gradient(to bottom, transparent 50%, ${c.shade}55 100%)`,
           }}
         />
-        <div
-          className="absolute left-[0.5em] top-[0.5em] grid place-items-center rounded-full font-bold tabular-nums"
-          style={{
-            width: "3.1em",
-            height: "3.1em",
-            background: `radial-gradient(circle at 32% 28%, ${c.base}, ${c.shade})`,
-            color: c.ink,
-            boxShadow:
-              "inset 0 0.1em 0.12em rgba(255,255,255,.45), inset 0 -0.1em 0.16em rgba(0,0,0,.4), 0 0.16em 0.4em rgba(0,0,0,.7), 0 0 0 0.1em rgba(0,0,0,.4)",
-          }}
-        >
-          <span style={{ fontSize: "1.5em", lineHeight: 1 }}>{card.core_value}</span>
-        </div>
       </div>
 
-      <div
-        className="flex items-center justify-between gap-2 px-[0.7em] py-[0.35em]"
-        style={{
-          background: casteGradient(card.color),
-          color: c.ink,
-          boxShadow: "inset 0 0.1em 0 rgba(255,255,255,.28), inset 0 -0.1em 0.3em rgba(0,0,0,.35)",
-        }}
-      >
-        <span className="font-bold uppercase leading-tight" style={{ fontSize: "1.25em" }}>
-          {card.name}
-        </span>
-        <span
-          className="uppercase font-semibold opacity-75 shrink-0"
-          style={{ fontSize: "0.72em", letterSpacing: "0.1em" }}
-        >
-          {colorLabel(card.color, language)}
-        </span>
-      </div>
-
-      <div className="px-[0.75em] py-[0.6em] space-y-[0.5em]" style={{ fontSize: "0.92em" }}>
+      <div className={`px-[0.75em] pb-[0.6em] space-y-[0.5em] ${card.deploy ? "" : "pt-[0.6em]"}`} style={{ fontSize: "0.92em" }}>
         {card.deploy && (
-          <Clause icon="Deploy" tint="#e8bc55" label={text("cardFull.deploy")}>
-            <RichText raw={card.deploy.raw} refs={card.deploy.refs} onCardRef={onCardRef} />
-          </Clause>
+          <div className="-mx-[0.75em]">
+            <DeployBanner color={card.color}>
+              <RichText raw={card.deploy.raw} refs={card.deploy.refs} onCardRef={onCardRef} />
+            </DeployBanner>
+          </div>
         )}
         {card.block && (
           <Clause icon="Block" tint="#7fc4ff" label={text("cardFull.block")}>
@@ -403,21 +399,15 @@ function Clause({
   label,
   children,
 }: {
-  icon: "Deploy" | "Block" | "EndGame";
+  icon: "Block" | "EndGame";
   tint: string;
   label: string;
   children: ReactNode;
 }) {
   return (
-    <div className="flex gap-[0.5em] leading-snug">
-      <span
-        className="shrink-0 grid place-items-center rounded"
-        style={{ width: "1.5em", height: "1.5em", color: tint, background: `${tint}1a` }}
-        title={label}
-      >
-        <Icon name={icon} size="0.95em" />
-      </span>
-      <span className="text-[#e6dcd6] pt-[0.1em]">{children}</span>
+    <div className="wrap-anywhere leading-snug text-[#e6dcd6]">
+      <Icon name={icon} size="0.95em" title={label} style={{ color: tint, marginInlineEnd: "0.35em" }} />
+      {children}
     </div>
   );
 }

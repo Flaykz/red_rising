@@ -2,15 +2,15 @@ import { useText } from "../language";
 import { END_THRESHOLD, type PlayerView } from "../types";
 import { LOCATION } from "../theme";
 import { Icon } from "./Icons";
-import { HeliumIcon, Pip } from "./Tokens";
+import { HeliumIcon } from "./Tokens";
 
 const CONDITIONS = [
   { resource: "fleet", label: "board.end_fleet", tint: LOCATION.Jupiter.color, icon: <Icon name="Jupiter" size={13} /> },
-  { resource: "influence_on_institute", label: "board.end_influence", tint: LOCATION.Institute.color, icon: <Icon name="Institute" size={13} /> },
   { resource: "helium", label: "board.end_helium", tint: LOCATION.Mars.color, icon: <HeliumIcon /> },
+  { resource: "influence_on_institute", label: "board.end_influence", tint: LOCATION.Institute.color, icon: <Icon name="Institute" size={13} /> },
 ] as const;
 
-export function EndConditions({ view, compact }: { view: PlayerView; compact?: boolean }) {
+export function EndConditions({ view, compact, large }: { view: PlayerView; compact?: boolean; large?: boolean }) {
   const text = useText();
   const players = [view.you, ...view.opponents];
   const collective = CONDITIONS.map((condition) => ({
@@ -27,29 +27,46 @@ export function EndConditions({ view, compact }: { view: PlayerView; compact?: b
     <section
       aria-label={text("board.end_title")}
       title={text("board.end_conditions", { threshold: END_THRESHOLD })}
-      className={`flex max-w-full flex-col justify-center rounded-xl bg-black/35 backdrop-blur-sm ring-1 ring-inset ${compact ? "px-1.5 py-1" : "px-2 py-1.5"} ${reached ? "ring-amber-300/70" : "ring-white/10"}`}
+      className={`flex max-w-full flex-col justify-center rounded-xl bg-black/35 backdrop-blur-sm ring-1 ring-inset ${compact ? "px-1.5 py-1" : large ? "p-3" : "px-2 py-1.5"} ${reached ? "ring-amber-300/70" : "ring-white/10"}`}
     >
       <div className={`flex items-center ${compact ? "gap-1" : "gap-2"}`}>
         <span className="grid shrink-0 place-items-center text-amber-300" aria-hidden="true">
-          <Icon name="EndGame" size={compact ? 12 : 15} />
+          <Icon name="EndGame" size={compact ? 12 : large ? 22 : 15} />
         </span>
-        <h2 className={`font-display font-bold leading-none ${compact ? "text-xs" : "text-[15px]"}`}>{text("board.end_title")}</h2>
-        <span className={`ml-auto whitespace-nowrap rounded-md bg-white/5 py-0.5 font-semibold leading-none tabular-nums text-amber-200 ${compact ? "px-1 text-[10px]" : "px-1.5 text-[11px]"}`}>
+        <h2 className={`font-display font-bold leading-none ${compact ? "text-xs" : large ? "text-2xl" : "text-[15px]"}`}>{text("board.end_title")}</h2>
+        <span className={`ml-auto whitespace-nowrap rounded-md bg-white/5 py-0.5 font-semibold leading-none tabular-nums text-amber-200 ${compact ? "px-1 text-[10px]" : large ? "px-2 text-lg" : "px-1.5 text-[11px]"}`}>
           <span className="sr-only">{text("board.end_collective")} </span>
           {collectiveCount}/{CONDITIONS.length}
-          {reached && <span title={text("board.end_reached")}> ?<span className="sr-only"> {text("board.end_reached")}</span></span>}
+          {reached && <span title={text("board.end_reached")}> <span aria-hidden="true">✓</span><span className="sr-only">{text("board.end_reached")}</span></span>}
         </span>
       </div>
-      <div className={`mt-1 flex flex-wrap ${compact ? "gap-0.5" : "gap-1.5"}`}>
+      <div className={large ? "mt-3 grid gap-2" : "mt-1.5 grid gap-1"}>
         {collective.map(({ label, value, icon, tint }) => (
-          <Pip
-            key={label}
-            icon={icon}
-            compact={compact}
-            tint={tint}
-            title={text(label)}
-            value={Math.min(value, END_THRESHOLD)}
-          />
+          <div key={label} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center" style={{ color: tint }}>{icon}</span>
+            <div
+              role="meter"
+              aria-label={text(label)}
+              aria-valuemin={0}
+              aria-valuemax={END_THRESHOLD}
+              aria-valuenow={Math.min(value, END_THRESHOLD)}
+              title={text(label)}
+              className={`grid min-w-20 flex-1 ${compact ? "h-2 gap-0.5" : "h-3 gap-0.5 min-[1440px]:h-5 min-[1440px]:gap-1"} ${large ? "min-[1920px]:h-7" : ""}`}
+              style={{ gridTemplateColumns: `repeat(${END_THRESHOLD}, minmax(0, 1fr))` }}
+            >
+              {Array.from({ length: END_THRESHOLD }, (_, index) => (
+                <span
+                  key={index}
+                  aria-hidden="true"
+                  className="rounded-xs border min-[1440px]:rounded-sm"
+                  style={{
+                    backgroundColor: index < value ? tint : `${tint}29`,
+                    borderColor: index === END_THRESHOLD - 1 ? "#dfb65d" : `${tint}80`,
+                  }}
+                />
+              ))}
+            </div>
+          </div>
         ))}
       </div>
     </section>

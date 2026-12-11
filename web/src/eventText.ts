@@ -13,14 +13,20 @@ const LOC: Record<string, string> = {
 };
 
 // What each die face gives you, in the game's own icons.
-const FACE: Record<string, { icon: IconName; label: string }> = {
+export const DIE_FACES = {
   banish: { icon: "Banish", label: "Banish" },
   reveal: { icon: "Deck", label: "Reveal" },
   sovereign: { icon: "Luna", label: "the Sovereign" },
   helium: { icon: "Mars", label: "Helium" },
   fleet: { icon: "Jupiter", label: "Fleet" },
   influence: { icon: "Institute", label: "Influence" },
-};
+} satisfies Record<string, { icon: IconName; label: string }>;
+
+export type DieFace = keyof typeof DIE_FACES;
+
+export function isDieFace(face: unknown): face is DieFace {
+  return typeof face === "string" && Object.hasOwn(DIE_FACES, face);
+}
 
 export interface LogLine {
   seq: number;
@@ -84,7 +90,7 @@ export function describeEvent(ev: LogEvent, nameOf: (seat: string) => string): L
         seat: ev.seat,
       });
     case "die_rolled": {
-      const f = FACE[ev.face];
+      const f = isDieFace(ev.face) ? DIE_FACES[ev.face] : undefined;
       return line("entry", f?.icon ?? null, `rolled ${f?.label ?? ev.face}`, { seat: ev.seat });
     }
     case "sovereign_changed":

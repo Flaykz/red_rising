@@ -93,6 +93,7 @@ class GameSession:
             pending=self.engine.pending,
             last_seq=len(self.engine.events),
             scores=self.engine.scores,
+            solo=self.solo,
         )
 
     # -- answers --

@@ -34,8 +34,7 @@ interface GameStore {
   error: string | null;
   // Replay: when non-null, the UI shows a reconstructed past state instead of `view`.
   replay: { view: PlayerView; events: LogEvent[]; step: number; total: number } | null;
-  setView: (v: PlayerView) => void;
-  applyEvents: (events: LogEvent[], reset: boolean) => void;
+  applyView: (view: PlayerView, events: LogEvent[] | undefined, reset: boolean) => void;
   setStatus: (s: ConnStatus) => void;
   setError: (e: string | null) => void;
   setReplay: (r: GameStore["replay"]) => void;
@@ -47,16 +46,14 @@ export const useGame = create<GameStore>((set) => ({
   status: "connecting",
   error: null,
   replay: null,
-  setView: (view) => set({ view }),
-  // Merge on `seq` rather than appending blindly: a reconnect (or React's
-  // double-mount in dev) replays events we already hold, and a duplicated log is
-  // both wrong to read and a duplicate-key error in the feed.
-  applyEvents: (events, reset) =>
+  // Publish the board and its events together so the end cue can precede scoring.
+  applyView: (view, events, reset) =>
     set((s) => {
-      if (reset) return { events };
+      if (reset) return { view, events: events ?? [] };
+      if (!events?.length) return { view };
       const seen = new Set(s.events.map((e) => e.seq));
       const fresh = events.filter((e) => !seen.has(e.seq));
-      return fresh.length ? { events: [...s.events, ...fresh] } : {};
+      return fresh.length ? { view, events: [...s.events, ...fresh] } : { view };
     }),
   setStatus: (status) => set({ status }),
   setError: (error) => set({ error }),

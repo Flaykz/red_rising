@@ -45,7 +45,7 @@ export const LOCATION: Record<string, { color: string; glow: string; bonus: stri
   Institute: { color: "#4c8c2b", glow: "#4c8c2b", bonus: "Place 1 Influence" },
 };
 
-export const DECK_VIOLET = "#ad1aad";
+export const DECK_GOLD = "#f4cc70";
 
 export const LOCATION_LABEL: Record<string, string> = { Institute: "The Institute" };
 
@@ -63,4 +63,17 @@ export function seatColor(seat: string): string {
 // Portraits are vendored under web/public/characters/<card id>.webp.
 export function portrait(cardId: string): string {
   return `/characters/${cardId}.webp`;
+}
+
+const HOUSE_COLORS: Record<string, string> = {
+  Apollo: "#ffd64d",
+  Ceres: "#ff9b55",
+  Diana: "#5aee8e",
+  Jupiter: "#66b8ff",
+  Mars: "#ff666d",
+  Minerva: "#df83ff",
+};
+
+export function houseColor(house: string, seat: string): string {
+  return HOUSE_COLORS[house] ?? seatColor(seat);
 }

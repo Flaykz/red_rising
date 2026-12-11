@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-export function useBoardWidth() {
+export function useBoardWidth(enabled = true) {
   const ref = useRef<HTMLDivElement>(null);
   const [contentWidth, setContentWidth] = useState(0);
 
   useLayoutEffect(() => {
+    if (!enabled) return;
     const el = ref.current;
     if (!el) return;
 
@@ -16,7 +17,7 @@ export function useBoardWidth() {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [enabled]);
 
   return { ref, contentWidth };
 }

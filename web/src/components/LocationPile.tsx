@@ -2,14 +2,14 @@ import { AnimatePresence, motion } from "framer-motion";
 import type { LocationView } from "../types";
 import { LOCATION } from "../theme";
 import { useText } from "../language";
-import { CardView, stripEm } from "./CardView";
+import { CardView } from "./CardView";
 import { Icon, LOCATION_ICON } from "./Icons";
 import { Zoomable } from "./CardZoom";
 
 // A location is a lit plinth with a stack of cards on it. Covered cards show only
 // their top band, exactly like the physical overlap, and the top card is dealt in
 // so you can see what just landed.
-export const HEADER_H = 58;
+export const HEADER_H = 40;
 
 const BONUS_LABELS = {
   Jupiter: "board.jupiter_bonus",
@@ -25,11 +25,15 @@ export function LocationPile({
   selectCard,
   width,
   readable,
+  alignedCardHeight,
   compact,
+  subdued,
 }: {
   loc: LocationView;
   readable?: boolean;
+  alignedCardHeight?: number;
   compact?: boolean;
+  subdued?: boolean;
   selectable: boolean;
   onSelect?: () => void;
   selectCard?: (id: string) => (() => void) | undefined;
@@ -44,7 +48,6 @@ export function LocationPile({
   const w = width;
   // Below this the label furniture costs more than it tells you.
   const roomy = w >= 118;
-  const band = stripEm(loc.cards.length);
   const ids = loc.cards.map((c) => c.card_id).filter((x): x is string => !!x);
   const name = loc.location === "Institute" ? text("board.institute") : loc.location;
   const HeaderTag = selectable ? "button" : "div";
@@ -54,22 +57,22 @@ export function LocationPile({
   return (
     <div
       onClick={selectable ? onSelect : undefined}
-      className={`flex flex-col items-center gap-1.5 rounded-xl transition-shadow ${selectable ? "cursor-pointer bg-amber-300/5" : ""}`}
+      className={`flex flex-col items-center gap-1.5 rounded-xl transition-[opacity,box-shadow] hover:brightness-110 ${selectable ? "cursor-pointer bg-amber-300/5" : ""} ${subdued ? "opacity-80 hover:opacity-100 focus-within:opacity-100" : ""}`}
       style={{
         width: w + (compact ? 8 : 16),
+        background: `linear-gradient(180deg, ${meta.color}55, ${meta.color}24 74%, ${meta.color}3d), #130e16`,
+        borderTop: `3px solid ${meta.color}`,
         boxShadow: selectable
           ? "inset 0 0 0 2px var(--gild), 0 0 22px rgba(232,188,85,.35)"
-          : undefined,
+          : `inset 0 0 0 1px ${meta.color}58`,
       }}
     >
-      {/* The header keeps a fixed budget so the board can size its cards without
-          the label height chasing the card height. The bonus line is the first
-          thing to go when the pile gets small. */}
       <HeaderTag
+        data-transfer-anchor={`location:${loc.location}`}
         type={selectable ? "button" : undefined}
         aria-label={selectable ? text("board.select_location", { name }) : undefined}
-        className={`flex flex-col items-center justify-end gap-0.5 text-center leading-none ${selectable ? "cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-amber-200" : ""}`}
-        style={{ height: compact ? 46 : HEADER_H }}
+        className={`flex w-full shrink-0 items-center justify-center gap-1 px-1 py-1 text-center leading-none ${selectable ? "cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-amber-200" : ""}`}
+        style={{ minHeight: compact ? 36 : HEADER_H }}
       >
         <span
           className="grid place-items-center rounded-full shrink-0"
@@ -83,31 +86,31 @@ export function LocationPile({
         >
           <Icon name={LOCATION_ICON[loc.location] ?? "Deck"} size={roomy && !compact ? 23 : 17} />
         </span>
-        <span
-          className={`font-display font-bold uppercase leading-none ${
-            selectable ? "text-amber-200" : ""
-          }`}
-          style={{
-            fontSize: roomy ? 11 : 9.5,
-            color: selectable ? undefined : meta.color,
-          }}
-        >
-          {name}
-        </span>
-        {roomy && bonus && (
-          <span className="text-[9.5px] uppercase tracking-wide opacity-45 leading-tight">
-            {text(bonus)}
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span
+            className={`font-display font-bold uppercase leading-none ${
+              selectable ? "text-amber-200" : ""
+            }`}
+            style={{
+              fontSize: roomy ? 15 : 12,
+              color: selectable ? undefined : "#fff7ee",
+            }}
+          >
+            {name}
           </span>
-        )}
+          {roomy && bonus && (
+            <span className="text-[9.5px] uppercase tracking-wide text-white/80 leading-tight">
+              {text(bonus)}
+            </span>
+          )}
+        </span>
       </HeaderTag>
 
       <div
         className={`relative w-full rounded-xl ${compact ? "p-1" : "p-2"}`}
         style={{
           minHeight: w * 1.4 + 22,
-          // The plinth: a soft pool of the location's own light on the felt.
-          background: `radial-gradient(120% 70% at 50% 0%, ${meta.color}1f, transparent 70%), rgba(0,0,0,.28)`,
-          boxShadow: selectable ? undefined : `inset 0 0 0 1px ${meta.color}2e`,
+          background: "linear-gradient(180deg, #08060970, transparent)",
         }}
       >
         {loc.cards.length === 0 && (
@@ -134,7 +137,6 @@ export function LocationPile({
                 width={w}
                 selectable={!!cardAction(c)}
                 strip
-                stripHeight={band}
               />
             </Zoomable>
           ))}
@@ -159,6 +161,8 @@ export function LocationPile({
                     faceDown={top.face_down}
                     width={w}
                     readable={readable}
+                    stretchPortrait={alignedCardHeight !== undefined && !top.face_down}
+                    alignedHeight={top.face_down ? undefined : alignedCardHeight}
                     selectable={!!cardAction(top)}
                   />
                 </Zoomable>
